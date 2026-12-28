@@ -111,6 +111,6 @@ Please report a security problem privately, under *Security* → *Report a vulne
 **Dual licensed** by Idris Applied AI Research:
 
 - [AGPL-3.0-or-later](LICENSE): free, for everyone. If others use your version, also over a network, they must be able to get its source.
-- A [commercial license](COMMERCIAL-LICENSE.md), if you want to keep your changes private.
+- A [commercial license](COMMERCIAL-LICENSE.md), if you want to keep your changes private: write to [idrisappliedairesearch@gmail.com](mailto:idrisappliedairesearch@gmail.com).
 
 Pull requests need a short [agreement](CONTRIBUTING.md#contributor-agreement), so that both licenses can cover them. The page uses [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0, installed from npm) and [markdown-it](https://github.com/markdown-it/markdown-it) with the packages it contains (MIT and BSD-2-Clause, [notices](app/vendor/markdown-it-LICENSE), inside `phone-artifacts.js`), which keep their own licenses.

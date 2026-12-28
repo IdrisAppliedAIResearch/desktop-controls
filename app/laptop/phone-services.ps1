@@ -102,7 +102,8 @@ if ($Action -eq 'start') {
     if ($Service -eq 'dsh' -and -not $ForChat) { Remove-Item $StartedByChat -ErrorAction SilentlyContinue }
     if ($running -and (Test-Port $it.Port)) { 'already running'; exit 0 }
     if (Test-Port $it.Port) { Stop-WithReason "Port $($it.Port) on the laptop belongs to another program. It was left running." }
-    if ($Service -eq 'dsh' -and $ForChat) { New-Item -ItemType File -Force $StartedByChat | Out-Null }
+    # Not if the human has just started it and it is only not ready yet.
+    if ($Service -eq 'dsh' -and $ForChat -and -not $running) { New-Item -ItemType File -Force $StartedByChat | Out-Null }
     if ($Service -eq 'opencode' -and (Get-ScheduledTask -TaskName $it.Tasks[0]).Actions[0].Arguments -notmatch ' -NoPassword$' -and -not (Get-Password)) { Stop-WithReason $PasswordMissing }
     $task = if ($it.Tasks.Count -gt 1 -and (Get-Process explorer -ErrorAction SilentlyContinue)) { $it.Tasks[1] } else { $it.Tasks[0] }
     if (-not $running) { Start-ScheduledTask -TaskName $task }

@@ -284,6 +284,9 @@ class Runtime:
                 self.router()  # Raises when the port belongs to a foreign service.
                 if self._completion_probe_ok(target):
                     return
+            elif child is None:
+                # The service that was already running has been stopped meanwhile. Waiting on would only block the next start.
+                raise RuntimeError('The model service was stopped before the model was ready. Start it again.')
             if time.monotonic() >= deadline:
                 raise RuntimeError('Model still not serving after %d minutes; the load likely failed. Check the swap logs.' % (START_HEALTH_DEADLINE_S // 60))
             time.sleep(3)

@@ -64,15 +64,26 @@ class NotificationsTest(unittest.TestCase):
         self.assertEqual((title,options['priority']),('✋ Laptop needs your permission',4));self.assertTrue(options['click'].endswith('/group/?chat=c+1'))
         self.assertIn('Tidy up\nThis removes a file.',body);self.assertNotIn('aaaabbbb11112222',body)
         self.n.chat_snapshot({'id':'c2','title':'Other'},[{'id':'a2','command':'Remove-Item y'}]);self.assertIn('Desktop needs',self.sent[-1][0][0]);self.assertIn('Remove-Item y',self.sent[-1][0][1])
+    def test_work_that_has_stopped_is_told_once_if_nobody_goes_on(self):
+        at=lambda second:m.datetime.fromtimestamp(second,m.datetime.now().astimezone().tzinfo).isoformat()
+        turn=lambda state,end,device='laptop',**extra:{'message_id':'m1','device':device,'state':state,'detail':'503: Loading model','finished_at':end and at(end),**extra}
+        chat={'id':'c 1','title':'Updates'};self.now=2000;tell=lambda *turns:(self.n.chat_stopped(chat,list(turns)),len(self.sent))[1]
+        self.assertEqual(tell(),0)
+        for quiet in ([turn('completed',1500)],[turn('cancelled',1500)],[turn('failed',1950)],[turn('failed',1500,retried=True)],[turn('failed',1500),turn('completed',1600)],[turn('failed',1500,'desktop')]):self.assertEqual(tell(*quiet),0,quiet)
+        self.assertEqual([tell(turn('completed',1000),turn('failed',1500),turn('working',None)) for _ in range(2)],[1,1])
+        (title,body),options=self.sent[0][0][:2],self.sent[0][1]
+        self.assertEqual((title,body),('⚠️ Laptop has stopped working','Updates\n503: Loading model. Open the chat to let it go on.'));self.assertTrue(options['click'].endswith('/group/?chat=c+1'))
+        self.assertEqual(tell(turn('interrupted',1500,'desktop')),2);self.assertIn('Desktop has stopped',self.sent[-1][0][0])
+        self.now=1500+7*3600;self.assertEqual(tell(turn('failed',1500,message='old')),2)
     def test_quiet_chats_stay_quiet(self):
-        chats=[{'id':'test','needs_you':True,'quiet':True},{'id':'calm','needs_you':False},{'id':'real','title':'Real','needs_you':True}];asked=[]
+        chats=[{'id':'test','needs_you':True,'quiet':True},{'id':'calm','needs_you':False,'working':['laptop']},{'id':'done','needs_you':False,'working':[]},{'id':'real','title':'Real','needs_you':True}];asked=[]
         class Answer(io.BytesIO):
             __enter__=lambda self:self
             __exit__=lambda *_:None
         def urlopen(url,timeout):
             asked.append(url.full_url.partition('?')[2]);return Answer(json.dumps({'conversations':chats,'approvals':[{'id':'x','device':'desktop','reason':'Why'}]}).encode())
         with unittest.mock.patch.object(m.urllib.request,'urlopen',urlopen):self.n.chats()
-        self.assertEqual((asked,len(self.sent)),(['','conversation=real'],1))
+        self.assertEqual((asked,len(self.sent)),(['','limit=1','conversation=real'],1))
     def test_approval_and_question_details(self):
         self.n.schedule_snapshot(self.snapshot('succeeded'))
         self.n.attention({'type':'permission.asked','properties':{'id':'p','sessionID':'ses1','permission':'deletion','patterns':['C:/Downloads/old-report.txt']}},{})

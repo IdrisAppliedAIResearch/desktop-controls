@@ -400,6 +400,12 @@ class Tests(unittest.TestCase):
         with patch.object(m.subprocess,'run') as run:
             run.return_value.returncode=5;run.return_value.stderr=b'access denied'
             with self.assertRaisesRegex(RuntimeError,'refused'):m.Runtime().reboot()
+    def test_start_gives_up_when_the_service_is_stopped_meanwhile(self):
+        # Waiting on would block every other start for a quarter of an hour.
+        runtime=object.__new__(m.Runtime);up=[True,True,False]
+        with patch.object(runtime,'idle'),patch.object(runtime,'router',return_value=True),patch.object(runtime,'_loaded_llama_swap_model',return_value=None),patch.object(runtime,'launch') as launch,patch.object(runtime,'_completion_probe_ok',return_value=False) as probe,patch.object(m,'listening',side_effect=lambda port:up.pop(0)),patch.object(m.time,'sleep'):
+            with self.assertRaisesRegex(RuntimeError,'was stopped before the model was ready'):runtime.start('muse')
+        launch.assert_not_called();self.assertEqual(probe.call_count,2)
     def test_start_waits_for_a_real_completion(self):
         # The gate is a real completion through the router, not backend health:
         # the serve layer answers /health while the pack is still loading, so a

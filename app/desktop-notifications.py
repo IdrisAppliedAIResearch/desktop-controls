@@ -1,4 +1,5 @@
 """Readable desktop notifications: task names, short outcomes and actionable status."""
+from datetime import datetime
 import html
 import json
 import re
@@ -52,6 +53,11 @@ def failure_text(value):
         data=value.get('data') or {}
         value=value.get('message') or (data.get('message') if isinstance(data,dict) else '') or value.get('name')
     return excerpt(value) or 'No error detail was recorded. Open the conversation to inspect the run.'
+
+def stamp(text):
+    """Seconds of a time as the chat writes it, such as 2026-12-28T21:01:00.777Z."""
+    try:return datetime.fromisoformat(str(text).replace('Z','+00:00')).timestamp()
+    except ValueError:return 0
 
 def get(path):
     with urllib.request.urlopen(BASE+path, timeout=8) as response:
@@ -175,13 +181,29 @@ class DesktopNotifications:
             self.emit('chat-approval:'+str(ask.get('id')),f'✋ {device} needs your permission',excerpt(chat.get('title') or 'Chat',60)+'\n'+detail,
                       priority=4,click=CHAT+'?'+urlencode({'chat':chat.get('id')}))
 
+    def chat_stopped(self, chat, turns):
+        """Work in the shared chat that has ended halfway, with nobody going on with it. The other agent gets a moment to do that."""
+        ended=[(stamp(turn.get('finished_at')),turn) for turn in turns if turn.get('finished_at')]
+        if not ended:return
+        when,turn=max(ended,key=lambda item:item[0]);device='Laptop' if turn.get('device')=='laptop' else 'Desktop'
+        # When the desktop's agent fails, the notifier of its DSH tells that already.
+        told=turn.get('state')=='failed' and device=='Desktop'
+        if turn.get('state') not in {'failed','interrupted'} or told or turn.get('retried') or not 90<=self.clock()-when<=6*3600:return
+        why=excerpt(turn.get('detail'),120).rstrip('.')
+        self.emit('chat-stopped:'+str(turn.get('message_id'))+':'+device,f'⚠️ {device} has stopped working',excerpt(chat.get('title') or 'Chat',60)+'\n'+(why+'. ' if why else '')+'Open the chat to let it go on.',
+                  priority=4,click=CHAT+'?'+urlencode({'chat':chat.get('id')}))
+
     def chats(self):
         with urllib.request.urlopen(urllib.request.Request(CHAT_API,headers=sign_in(4100)),timeout=5) as response:state=json.load(response)
         for chat in state.get('conversations',[]):
             # Chats of tests and scripts are quiet.
-            if not chat.get('needs_you') or chat.get('quiet'):continue
-            with urllib.request.urlopen(urllib.request.Request(CHAT_API+'?'+urlencode({'conversation':chat['id']}),headers=sign_in(4100)),timeout=5) as response:one=json.load(response)
-            self.chat_snapshot(chat,one.get('approvals',[]))
+            if chat.get('quiet'):continue
+            if chat.get('needs_you'):
+                with urllib.request.urlopen(urllib.request.Request(CHAT_API+'?'+urlencode({'conversation':chat['id']}),headers=sign_in(4100)),timeout=5) as response:one=json.load(response)
+                self.chat_snapshot(chat,one.get('approvals',[]))
+            elif not chat.get('working'):
+                with urllib.request.urlopen(urllib.request.Request(CHAT_API.replace('/state','/conversations/'+chat['id']+'/messages?limit=1'),headers=sign_in(4100)),timeout=5) as response:one=json.load(response)
+                self.chat_stopped(chat,one.get('turns',[]))
 
     def poll(self):
         while True:

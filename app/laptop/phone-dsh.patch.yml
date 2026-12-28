@@ -6,6 +6,8 @@
       local:
         displayName: Laptop Qwen4
         api: openai-completions
+        # A model that is started again takes 25 to 60 s to load. DSH's usual five attempts end after 15, and with them the agent's work.
+        retryPolicy: { mode: normal, maxRetries: 22, backoff: { initialDelayMs: 1000, maxDelayMs: 10000, jitterRatio: 0.1 } }
         baseURL: http://127.0.0.1:8080/v1
         headers:
           Authorization: "Bearer local"
@@ -18,6 +20,7 @@
       local-muse:
         displayName: Laptop Muse Glimmer
         api: openai-completions
+        retryPolicy: { mode: normal, maxRetries: 22, backoff: { initialDelayMs: 1000, maxDelayMs: 10000, jitterRatio: 0.1 } }
         baseURL: http://127.0.0.1:8081/v1
         headers:
           Authorization: "Bearer local"

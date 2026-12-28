@@ -1,0 +1,8 @@
+{
+  "settings": "app/phone-settings.json",
+  "places": [
+    { "from": "app", "to": "release.folder", "also": ["phone-settings.json"] },
+    { "from": "app/vendor/pdfjs", "to": "release.folder", "under": "vendor/pdfjs", "built": true }
+  ],
+  "then": "The page's files are live after a reload. Changes in .py files need a restart of the page's server, changes in laptop/ need laptop\\deploy-laptop.ps1."
+}

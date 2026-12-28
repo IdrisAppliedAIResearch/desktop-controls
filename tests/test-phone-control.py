@@ -90,6 +90,12 @@ class Tests(unittest.TestCase):
             runtime.chat()
             launch.assert_not_called();start.assert_not_called()
             self.assertEqual(run.call_args.args[0][-3:],['--bg','--https=8443','http://127.0.0.1:4096'])
+    def test_notifier_with_older_code_is_replaced(self):
+        runtime=m.Runtime();changed=max((m.ROOT/name).stat().st_mtime for name in ('notify-watcher.py','desktop-notifications.py'))
+        for started,replaced in ((changed-60,True),(changed+60,False)):
+            notifier=MagicMock();notifier.info={'cmdline':['python',str(m.ROOT/'notify-watcher.py')],'create_time':started}
+            with patch.object(m.psutil,'process_iter',return_value=[notifier]),patch.object(runtime,'launch') as launch:runtime.ensure_notifier()
+            self.assertEqual((notifier.terminate.called,launch.called),(replaced,replaced))
     def test_chat_tailnet_failure_is_visible(self):
         runtime=m.Runtime()
         with patch.object(m,'listening',return_value=True),patch.object(m,'request',return_value={'healthy':True}),patch.object(m.psutil,'process_iter',return_value=[]),patch.object(runtime,'launch') as launch,patch.object(m.subprocess,'run') as run:
@@ -552,7 +558,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(call(route,body('dsh_start',padding='x'*5000),**headers)[0],413)
             self.assertEqual(call(route,body('format'),**headers)[0],400)
             self.assertEqual(call(route,{**body('start'),'model':'muse & shutdown'},**headers)[0],400)
-            code,reply=call(route,body('agent_stop'),**headers);self.assertEqual((code,runtime.method_calls),(400,[]));self.assertIn('confirmed',reply['error'])
+            code,reply=call(route,body('dsh_stop'),**headers);self.assertEqual((code,runtime.method_calls),(400,[]));self.assertIn('confirmed',reply['error'])
             self.assertEqual(call('/api/laptop-power',body('wake'),**headers)[0],404,'power is a laptop action like the others')
             request=body('dsh_start');self.assertEqual(call(route,request,**headers)[0],202)
             deadline=time.monotonic()+4

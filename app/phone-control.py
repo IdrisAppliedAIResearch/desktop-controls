@@ -320,10 +320,7 @@ class Runtime:
                 if time.monotonic() >= health_deadline:
                     raise RuntimeError('Chat port not healthy; a just-stopped instance may still be releasing the port, retry in a minute.')
                 time.sleep(2)
-        notifier = os.path.normcase(str(self.root / 'notify-watcher.py'))
-        if not any(any(os.path.normcase(os.path.abspath(arg)) == notifier for arg in p.info.get('cmdline') or [])
-                   for p in psutil.process_iter(['cmdline'])):
-            self.launch('serve-notify.ps1')
+        self.ensure_notifier()
         result = subprocess.run([TAILSCALE, 'serve', '--bg', '--https=8443', 'http://127.0.0.1:4096'], capture_output=True, creationflags=NO_WINDOW, timeout=30)
         if result.returncode:
             raise RuntimeError('Chat started locally, but Tailscale could not expose it to the phone.')
@@ -414,8 +411,21 @@ class Runtime:
         # DSH turn results/questions reach the phone through the ntfy watcher, so a
         # DSH start guarantees the watcher is running (same pattern as start_chat).
         notifier = os.path.normcase(str(self.root / 'notify-watcher.py'))
-        if not any(any(os.path.normcase(os.path.abspath(arg)) == notifier for arg in p.info.get('cmdline') or [])
-                   for p in psutil.process_iter(['cmdline'])):
+        changed = max((self.root / name).stat().st_mtime for name in ('notify-watcher.py', 'desktop-notifications.py'))
+        current = False
+        for p in psutil.process_iter(['cmdline', 'create_time']):
+            if not any(os.path.normcase(os.path.abspath(arg)) == notifier for arg in p.info.get('cmdline') or []):
+                continue
+            if p.info.get('create_time', changed) >= changed:
+                current = True
+                continue
+            # It still runs the code from before the last change.
+            try:
+                p.terminate()
+                p.wait(10)
+            except psutil.Error:
+                current = True
+        if not current:
             self.launch('serve-notify.ps1')
 
     def _dsh_proxy_procs(self):

@@ -2,12 +2,16 @@
 # Runs ON THE LAPTOP; the desktop calls it over SSH (phone-laptop.py). Source: llm-control\laptop
 # on the desktop, copied here by deploy-laptop.ps1.
 #
-#   phone-services.ps1 start  dsh|opencode
+#   phone-services.ps1 start  dsh|opencode [-ForChat]
 #   phone-services.ps1 stop   dsh|opencode
 #   phone-services.ps1 host   dsh|opencode     what the scheduled tasks run
 #   phone-services.ps1 model  muse|qwen4|off   bin\switch-local-model.ps1, with the laptop kept awake
 #   phone-services.ps1 sleep
-#   phone-services.ps1 install                 registers the two tasks (elevated, once). -NoPassword: OpenCode then lets everyone in
+#   phone-services.ps1 install                 registers the tasks (elevated, once). -NoPassword: OpenCode then lets everyone in
+#
+# There is one DSH on the laptop. The shared chat works in it as well, and starts it when it needs it
+# (bin\bridge-up.ps1, with -ForChat). Then it also stops by itself after half an hour without work.
+# One that the human has started stays until they stop it.
 #
 # Nothing here starts by itself. The tasks have no trigger, and work with nobody signed in.
 # Everything a service starts, its tailnet address included, ends with its task, so a stop or a
@@ -15,6 +19,7 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)][ValidateSet('start', 'stop', 'host', 'model', 'sleep', 'install')][string]$Action,
     [Parameter(Position = 1)][ValidateSet('dsh', 'opencode', 'muse', 'qwen4', 'off')][string]$Service,
+    [switch]$ForChat,
     [switch]$NoPassword                                          # only when the desktop's settings say opencode_password: false
 )
 $ErrorActionPreference = 'Stop'
@@ -27,10 +32,12 @@ $Tailscale = 'C:\Program Files\Tailscale\tailscale.exe'
 # Never the home folder: DSH's sandbox lowers the protection of the folder it works in, and of
 # everything below it, and leaves it lowered.
 $DshFolder = "$HomeFolder\PycharmProjects"
+# DSH has two tasks: with somebody signed in it runs in their session, so that an agent can use the visible desktop.
 $Services = @{
-    dsh      = @{ Name = 'DSH'; Task = 'PhoneDsh'; Port = 3092; Backend = 3091; Https = 8445 }   # Port is the sign-in proxy
-    opencode = @{ Name = 'OpenCode'; Task = 'PhoneOpenCode'; Port = 4096; Https = 8443 }
+    dsh      = @{ Name = 'DSH'; Tasks = 'PhoneDsh', 'PhoneDshDesktop'; Port = 3092; Backend = 3091; Https = 8445 }   # Port is the sign-in proxy
+    opencode = @{ Name = 'OpenCode'; Tasks = , 'PhoneOpenCode'; Port = 4096; Https = 8443 }
 }
+$StartedByChat = "$Root\started-by-chat"                        # the chat stops DSH only while this file is there (chat-agent.patch.yml)
 
 function Test-Port([int]$port) {
     [bool](Get-NetTCPConnection -LocalPort $port -LocalAddress 127.0.0.1 -State Listen -ErrorAction SilentlyContinue)
@@ -45,7 +52,7 @@ function Start-Part([string]$name, [string]$file, [string[]]$arguments, [string]
 }
 
 if ($Action -eq 'install') {
-    $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$env:USERNAME" -LogonType S4U -RunLevel Highest
+    $user = "$env:COMPUTERNAME\$env:USERNAME"
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden `
         -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
     $settings.IdleSettings.StopOnIdleEnd = $false
@@ -53,9 +60,13 @@ if ($Action -eq 'install') {
         $open = if ($NoPassword -and $key -eq 'opencode') { ' -NoPassword' }
         $run = New-ScheduledTaskAction -Execute 'powershell.exe' `
             -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File $Root\phone-services.ps1 host $key$open"
-        Register-ScheduledTask -TaskName $Services[$key].Task -Action $run -Principal $principal -Settings $settings `
-            -Description "On-demand $($Services[$key].Name) page for Desktop Controls" -Force | Out-Null
-        "registered $($Services[$key].Task)"
+        foreach ($task in $Services[$key].Tasks) {
+            $logon = if ($task -like '*Desktop') { 'Interactive' } else { 'S4U' }
+            Register-ScheduledTask -TaskName $task -Action $run -Settings $settings -Force `
+                -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType $logon -RunLevel Highest) `
+                -Description "On-demand $($Services[$key].Name) page for Desktop Controls" | Out-Null
+            "registered $task"
+        }
     }
     exit 0
 }
@@ -83,17 +94,24 @@ if ($Action -eq 'model') {
 $it = $Services[$Service]
 if (-not $it) { Stop-WithReason 'Say which service: dsh or opencode.' }
 
+function Test-Task { [bool](Get-ScheduledTask -TaskName $it.Tasks -ErrorAction SilentlyContinue | Where-Object State -eq 'Running') }
+
 if ($Action -eq 'start') {
-    if ((Get-ScheduledTask -TaskName $it.Task).State -eq 'Running' -and (Test-Port $it.Port)) { 'already running'; exit 0 }
+    $running = Test-Task
+    # Whoever starts it by hand wants it to stay, also when a chat had started it before.
+    if ($Service -eq 'dsh' -and -not $ForChat) { Remove-Item $StartedByChat -ErrorAction SilentlyContinue }
+    if ($running -and (Test-Port $it.Port)) { 'already running'; exit 0 }
     if (Test-Port $it.Port) { Stop-WithReason "Port $($it.Port) on the laptop belongs to another program. It was left running." }
-    if ($Service -eq 'opencode' -and (Get-ScheduledTask -TaskName $it.Task).Actions[0].Arguments -notmatch ' -NoPassword$' -and -not (Get-Password)) { Stop-WithReason $PasswordMissing }
-    Start-ScheduledTask -TaskName $it.Task
+    if ($Service -eq 'dsh' -and $ForChat) { New-Item -ItemType File -Force $StartedByChat | Out-Null }
+    if ($Service -eq 'opencode' -and (Get-ScheduledTask -TaskName $it.Tasks[0]).Actions[0].Arguments -notmatch ' -NoPassword$' -and -not (Get-Password)) { Stop-WithReason $PasswordMissing }
+    $task = if ($it.Tasks.Count -gt 1 -and (Get-Process explorer -ErrorAction SilentlyContinue)) { $it.Tasks[1] } else { $it.Tasks[0] }
+    if (-not $running) { Start-ScheduledTask -TaskName $task }
     for ($i = 0; $i -lt 120; $i++) {
         Start-Sleep -Milliseconds 500
         if (Test-Port $it.Port) { 'started'; exit 0 }
-        if ($i -gt 6 -and (Get-ScheduledTask -TaskName $it.Task).State -ne 'Running') { break }
+        if ($i -gt 6 -and -not (Test-Task)) { break }
     }
-    Stop-ScheduledTask -TaskName $it.Task -ErrorAction SilentlyContinue
+    $it.Tasks | ForEach-Object { Stop-ScheduledTask -TaskName $_ -ErrorAction SilentlyContinue }
     Stop-WithReason "$($it.Name) did not start on the laptop. See the newest files in $Root\logs there."
 }
 
@@ -101,7 +119,8 @@ if ($Action -eq 'stop') {
     # DSH removes its temporary folders only when it may end by itself.
     $server = if ($it.Backend) { Get-NetTCPConnection -LocalPort $it.Backend -LocalAddress 127.0.0.1 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 }
     if ($server) { Start-Process $Node -ArgumentList "$HomeFolder\bin\stop-node.mjs", $server.OwningProcess, 8 -Wait -WindowStyle Hidden }
-    Stop-ScheduledTask -TaskName $it.Task -ErrorAction SilentlyContinue
+    $it.Tasks | ForEach-Object { Stop-ScheduledTask -TaskName $_ -ErrorAction SilentlyContinue }
+    if ($Service -eq 'dsh') { Remove-Item $StartedByChat -ErrorAction SilentlyContinue }
     # Ending the task ends its launcher; the launcher's job then takes everything it started with it.
     Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
         Where-Object { $_.CommandLine -match "phone-services\.ps1`"?\s+host\s+$Service" } |
@@ -131,6 +150,7 @@ New-Item -ItemType Directory -Force (Join-Path $Root 'logs') | Out-Null
 $model = if (Test-Port 8080) { 'qwen4' } else { 'muse' }
 if ($Service -eq 'dsh') {
     $env:PHONE_LAPTOP_MODEL = $model
+    $env:Path = "$HomeFolder\bridge-bin;" + $env:Path          # pnpm for the agents, if it is there
     $bin = "$Root\phone-dsh.mjs"
     # The proxy looks for DSH's launch token in logs named dsh-web-*.out.log.
     $dsh = Start-Part 'dsh-web-phone' $Node @($bin, 'web', '--no-open', '--port', $it.Backend) $DshFolder

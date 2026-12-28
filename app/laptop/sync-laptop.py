@@ -8,7 +8,7 @@ permissions, instructions and voice input.
 Run it after changing either of them here. What belongs to one machine stays out: chats, sign-ins, AGENTS.md, the
 models (the laptop's are in phone-dsh.patch.yml, phone-opencode.json and its own opencode.json), the laptop's own
 OpenCode commands, and whatever controls this desktop's engine or its end of the chat (LEFT_OUT).
-The laptop's chat agent runs on the same DSH program, with a profile of its own, which this does not touch.
+The laptop's own end of the chat runs in the same DSH. agent-channel\\deploy_bridge.py puts it there.
 """
 import hashlib
 import io
@@ -23,7 +23,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from phone_settings import SETTINGS
+from phone_settings import SETTINGS, sign_in
 
 HOME = Path.home()                                      # the same path on both machines
 THERE = SETTINGS['laptop']
@@ -52,6 +52,8 @@ LEFT_OUT = {
     'conversation-bridge',                                                       # its end of the shared chat
     'subagent-cache-budget.md', 'qwen27b-compaction-reasoning-filter.mjs',       # OpenCode: its engine, its models
 }
+# The laptop's end of the shared chat, installed by agent-channel\deploy_bridge.py.
+CHAT = '@deepseek-ai/dsh-conversation-bridge'
 # The same browser tools, with a browser that also starts while nobody is signed in to the laptop.
 BROWSER = 'file:///C:/agent-tools/plugin/browser.mjs'
 
@@ -120,7 +122,8 @@ def wanted():
         '# Change it there and run the script again.\n'
         + yaml.dump(entries, Dumper=Dumper, sort_keys=False, allow_unicode=True, width=1000)).encode()
     profile = json.loads((HOME / PROFILE / 'package.json').read_text(encoding='utf-8'))
-    profile['dependencies'] = {name: at for name, at in profile['dependencies'].items() if name in plugins(entries)}
+    chat = {CHAT: 'file:' + THERE['home'].replace('\\', '/') + '/bridge-install'} if CHAT in profile['dependencies'] else {}
+    profile['dependencies'] = {**{name: at for name, at in profile['dependencies'].items() if name in plugins(entries)}, **chat}
     files[f'{PROFILE}/package.json'] = (json.dumps(profile, indent=2) + '\n').encode()
     return files
 
@@ -162,14 +165,13 @@ INSTALL = r"""
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $home_ = $env:USERPROFILE; $new = "$home_\llm-control\dsh-update"; $reason = $null
 function Test-Port([int]$port) { [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) }
-$page = Test-Port 3092; $agent = Test-Port 4101; $code = Test-Port 4096
+$page = Test-Port 3092; $code = Test-Port 4096; $chat = Test-Path "$home_\llm-control\started-by-chat"
 foreach ($port in 8080, 8081) {
     try { if ((Invoke-RestMethod "http://127.0.0.1:$port/slots" -TimeoutSec 3).is_processing -contains $true) { $reason = 'The laptop is working on something.' } } catch { }
 }
 if (-not $reason) {
     if ($page) { & "$home_\llm-control\phone-services.ps1" stop dsh | Out-Null }
     if ($code) { & "$home_\llm-control\phone-services.ps1" stop opencode | Out-Null }
-    if ($agent) { & "$home_\bin\bridge-down.ps1" | Out-Null }
     try {
         if (Get-CimInstance Win32_Process -Filter "Name='node.exe' or Name='opencode.exe'" | Where-Object { $_.Name -eq 'opencode.exe' -or $_.CommandLine -match '@deepseek-ai\\dsh\\' }) { $reason = 'DSH or OpenCode is open on the laptop.' }
         else {
@@ -183,14 +185,13 @@ if (-not $reason) {
             }
         }
     } catch { $failed = "$_" }
-    if ($page) { & "$home_\llm-control\phone-services.ps1" start dsh | Out-Null }
+    if ($page) { & "$home_\llm-control\phone-services.ps1" start dsh -ForChat:$chat | Out-Null }
     if ($code) { & "$home_\llm-control\phone-services.ps1" start opencode | Out-Null }
-    if ($agent) { & "$home_\bin\bridge-up.ps1" | Out-Null }
 }
 Remove-Item $new -Recurse -Force -ErrorAction SilentlyContinue
 if ($reason) { [Console]::Error.WriteLine("$reason Try again when it is done. Nothing was changed."); exit 1 }
 if ($failed) { [Console]::Error.WriteLine("$failed. Run the script again."); exit 1 }
-"files in place; started again: " + (@($(if ($page) { 'DSH page' }), $(if ($code) { 'OpenCode page' }), $(if ($agent) { 'chat agent' })) -ne $null -join ', ')
+"files in place; started again: " + (@($(if ($page) { 'DSH' }), $(if ($code) { 'OpenCode' })) -ne $null -join ', ')
 """
 
 MOVE = r"""
@@ -244,7 +245,7 @@ def apply(files, send, remove, names):
 def chat_works():
     """The laptop's chat agent is in the middle of a task, possibly between two answers of its model."""
     try:
-        with urllib.request.urlopen('http://127.0.0.1:4100/api/state', timeout=3) as response:
+        with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:4100/api/state', headers=sign_in(4100)), timeout=3) as response:
             return bool(json.load(response)['presence']['laptop']['working'])
     except (OSError, ValueError, KeyError):
         return False

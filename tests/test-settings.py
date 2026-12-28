@@ -40,7 +40,7 @@ class Python(unittest.TestCase):
                          (LAPTOP['mac'], LAPTOP['address'], LAPTOP['lan'], LAPTOP['broadcast'], LAPTOP['host'], DESKTOP['ethernet']))
         for command in (*m.MODEL.values(), *m.SERVICE.values(), m.POWER['sleep']):
             self.assertIn(LAPTOP['home'] + '\\llm-control\\phone-services.ps1 ', command)
-        for command in (*m.CHAT_AGENT.values(), m.WATCH): self.assertIn(LAPTOP['home'] + '\\bin\\', command)
+        self.assertIn(LAPTOP['home'] + '\\bin\\', m.WATCH)
         with patch.object(m.Link, 'reach', return_value=LAPTOP['address']), patch.object(m.subprocess, 'Popen') as start:
             m.Link().open('whoami')
         command = start.call_args.args[0]
@@ -64,6 +64,29 @@ class Python(unittest.TestCase):
                                   env={**os.environ, 'PHONE_SETTINGS': str(Path(folder) / 'phone-settings.json')})
         self.assertEqual(done.stdout.strip(), EXAMPLE['instance'])
         self.assertIn('is missing', done.stderr)
+
+
+class SharedChat(unittest.TestCase):
+    """Its login is on unless a file says otherwise. Without the token we would silently hear nothing from it."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); self.folder = Path(folder.name)
+        self.m = module('phone_settings.py'); self.m.CHAT = self.folder
+
+    def test_the_header(self):
+        self.assertEqual(self.m.sign_in(4100), {}, 'no chat here')
+        (self.folder / 'ui.token').write_text('made up\n', encoding='utf-8')
+        self.assertEqual(self.m.sign_in(4100), {'X-UI-Token': 'made up'})
+        self.assertNotIn('X-UI-Token', {**self.m.sign_in(4096), **self.m.sign_in(8000)}, 'no other service learns it')
+
+    def test_everything_that_asks_the_chat_signs_in(self):
+        for file, asks in (('desktop-notifications.py', 'urlopen(urllib.request.Request(CHAT_API'), ('laptop/sync-laptop.py', "urlopen(urllib.request.Request('http://127.0.0.1:4100/")):
+            text = (APP / file).read_text(encoding='utf-8')
+            self.assertGreater(text.count(asks), 0, file); self.assertEqual(text.count(asks), text.count('headers=sign_in(4100)'), file)
+        m = module('phone-laptop.py')
+        with patch.object(m, 'sign_in', lambda port: {'X-UI-Token': f'for {port}'}), patch.object(m.http.client, 'HTTPConnection') as connection:
+            connection.return_value.getresponse.return_value = MagicMock(status=200, read=lambda: b'{"presence": {"laptop": {"working": true}}}')
+            self.assertTrue(m.chat_agent_working())
+        self.assertEqual(connection.return_value.request.call_args.kwargs['headers'], {'X-UI-Token': 'for 4100'})
 
 
 class OpenCode(unittest.TestCase):
@@ -113,12 +136,12 @@ class OpenCode(unittest.TestCase):
             out = powershell("function scp.exe { $global:LASTEXITCODE = 0; $args | Where-Object { $_ -like '*password' } | ForEach-Object { 'copied ' + (Split-Path -Leaf $_) } }; "
                              "function ssh.exe { $global:LASTEXITCODE = 0; 'ran ' + ($args[-1] -split ' phone-services.ps1 |phone-services.ps1 ')[-1] }; "
                              f"& '{self.folder / 'laptop/deploy-laptop.ps1'}'").splitlines()
-            tasks = powershell("function New-ScheduledTaskPrincipal {}; function New-ScheduledTaskSettingsSet { [pscustomobject]@{ IdleSettings = [pscustomobject]@{ StopOnIdleEnd = 1 } } }; "
-                               "function New-ScheduledTaskAction { param($Execute, $Argument) $Argument }; function Register-ScheduledTask { param($TaskName, $Action) Write-Host ($Action -split 'ps1 ')[-1] }; "
+            tasks = powershell("function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) $LogonType }; function New-ScheduledTaskSettingsSet { [pscustomobject]@{ IdleSettings = [pscustomobject]@{ StopOnIdleEnd = 1 } } }; "
+                               "function New-ScheduledTaskAction { param($Execute, $Argument) $Argument }; function Register-ScheduledTask { param($TaskName, $Action, $Principal) Write-Host ($TaskName + ', ' + $Principal + ': ' + ($Action -split 'ps1 ')[-1]) }; "
                                f"& '{self.folder / 'laptop/phone-services.ps1'}' {out[-1].removeprefix('ran ')}").splitlines()
-            return out, sorted(line for line in tasks if line.startswith('host'))
-        self.assertEqual(deployed(True), (['copied .opencode-server-password', 'ran install'], ['host dsh', 'host opencode']))
-        self.assertEqual(deployed(False), (['ran install -NoPassword'], ['host dsh', 'host opencode -NoPassword']))
+            return out, sorted(line for line in tasks if line.startswith('Phone'))
+        self.assertEqual(deployed(True), (['copied .opencode-server-password', 'ran install'], ['PhoneDsh, S4U: host dsh', 'PhoneDshDesktop, Interactive: host dsh', 'PhoneOpenCode, S4U: host opencode']))
+        self.assertEqual(deployed(False), (['ran install -NoPassword'], ['PhoneDsh, S4U: host dsh', 'PhoneDshDesktop, Interactive: host dsh', 'PhoneOpenCode, S4U: host opencode -NoPassword']))
         (self.folder / '.opencode-server-password').unlink()
         with self.assertRaises(AssertionError): deployed(True)
 

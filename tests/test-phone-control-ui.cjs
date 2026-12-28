@@ -30,7 +30,7 @@ const text=id=>elements[id].textContent,poll=()=>vm.runInContext('poll()',contex
 const answer=async value=>{elements.confirm.returnValue=value;elements.confirm.events.close();await settle();};
 const rows=()=>[0,1,2].map(i=>{const [label,icon]=elements['laptop-power-'+i].children;return label.children[0].textContent+(label.children[1].textContent&&' / '+label.children[1].textContent)+' '+icon.textContent;});
 const ON=['Shut down laptop ⏻','Restart laptop ↻','Sleep laptop ☾'],OFF=['Turn on laptop ⏻','Restart laptop ↻','Wake laptop ☼'];
-const plain={state:'online',problem:null,sampled_at:1,running:null,busy:false,agent_busy:false,dsh:false,chat:false,agent:false,cpu_percent:4,gpu:{utilization:0},vram:{used_gb:0,total_gb:12},ram:{used_gb:6,total_gb:31.7},job:null,power:null};
+const plain={state:'online',problem:null,sampled_at:1,running:null,busy:false,agent_busy:false,dsh:false,chat:false,cpu_percent:4,gpu:{utilization:0},vram:{used_gb:0,total_gb:12},ram:{used_gb:6,total_gb:31.7},job:null,power:null};
 async function header(){
   // The desktop's controls, unless the laptop was chosen here before.
   await poll();assert.equal(text('device-name'),'Desktop');assert.equal(elements['controls-laptop'].hidden,true);assert.equal(elements['controls-desktop'].hidden,false);assert.equal(statusUrl,'/api/status','the laptop is not read for the desktop view');
@@ -51,11 +51,11 @@ async function laptop(){
   context.document.hidden=true;await poll();assert.equal(statusUrl,'/api/status','a hidden page leaves it alone');context.document.hidden=false;
   status.laptop={state:'connecting',problem:null,sampled_at:null,job:null,power:null};await poll();
   assert.equal(text('laptop-loaded-name'),'Connecting to laptop');assert.equal(text('laptop-work'),'Checking…');assert.equal(text('connection'),'Connecting');
-  for(const id of ['laptop-start','laptop-stop','laptop-dsh-start','laptop-dsh-stop','laptop-opencode-start','laptop-opencode-stop','laptop-agent-start','laptop-agent-stop','laptop-power-0','laptop-power-1','laptop-power-2'])assert.equal(elements[id].disabled,true,id);
+  for(const id of ['laptop-start','laptop-stop','laptop-dsh-start','laptop-dsh-stop','laptop-opencode-start','laptop-opencode-stop','laptop-power-0','laptop-power-1','laptop-power-2'])assert.equal(elements[id].disabled,true,id);
   // A plain laptop: everything is off, and that is no error.
   status.laptop=structuredClone(plain);await poll();
   assert.equal(text('laptop-loaded-name'),'No model loaded');assert.equal(text('laptop-model-state'),'Stopped');assert.equal(elements['laptop-model-detail'].hidden,true);assert.equal(text('connection'),'Connected');
-  for(const name of ['dsh','opencode','agent'])assert.equal(text(`laptop-${name}-state`),'Stopped');
+  for(const name of ['dsh','opencode'])assert.equal(text(`laptop-${name}-state`),'Stopped');
   assert.equal(text('laptop-work'),'Idle');assert.equal(text('laptop-ram'),'6.0 / 31.7 GB');assert.equal(elements['laptop-start'].disabled,false);
   // Start a model, follow it, and see it ready.
   await elements['laptop-start'].onclick();assert.deepEqual([laptopWrites.at(-1).action,laptopWrites.at(-1).model],['start','muse']);
@@ -66,10 +66,9 @@ async function laptop(){
   assert.equal(text('laptop-loaded-name'),'Muse Glimmer');assert.equal(text('laptop-start'),'Model ready');assert.equal(elements['laptop-start'].disabled,true);assert.equal(text('laptop-notice-text'),'Laptop model ready.');assert.equal(elements['laptop-progress'].hidden,true);
   laptopModel='qwen4';await poll();assert.equal(text('laptop-start'),'Switch model');assert.equal(elements['laptop-start'].disabled,false);
   status.laptop.busy=true;await poll();assert.equal(elements['laptop-start'].disabled,true);assert.match(text('laptop-model-detail'),/unlock when it finishes/);assert.equal(text('laptop-work'),'Working');status.laptop.busy=false;laptopModel='muse';
-  // DSH, OpenCode and the chat agent: start, open, stop.
+  // DSH and OpenCode: start, open, stop.
   status.dsh=true;
-  for(const [name,flag,open,url,start,stop,token,title] of [['dsh','dsh','Open DSH ↗','https://your-laptop.your-tailnet.ts.net:8445/','dsh_start','dsh_stop','STOP LAPTOP DSH','Stop DSH on the laptop?'],['opencode','chat','Open OpenCode ↗','https://your-laptop.your-tailnet.ts.net:8443','chat_start','chat_stop','STOP LAPTOP OPENCODE','Stop OpenCode on the laptop?'],
-    ['agent','agent','Open chat ↗','https://your-pc.your-tailnet.ts.net:8446/group/','agent_start','agent_stop','STOP CHAT AGENT','Stop the chat agent?']]){
+  for(const [name,flag,open,url,start,stop,token,title] of [['dsh','dsh','Open DSH ↗','https://your-laptop.your-tailnet.ts.net:8445/','dsh_start','dsh_stop','STOP LAPTOP DSH','Stop DSH on the laptop?'],['opencode','chat','Open OpenCode ↗','https://your-laptop.your-tailnet.ts.net:8443','chat_start','chat_stop','STOP LAPTOP OPENCODE','Stop OpenCode on the laptop?']]){
     const closed=text(`laptop-${name}-start`);context.location.href='';await elements[`laptop-${name}-start`].onclick();assert.equal(laptopWrites.at(-1).action,start);assert.equal(context.location.href,'');
     status.laptop[flag]=true;status.laptop.job={...status.laptop.job,state:'done',message:'Ready.'};await poll();
     assert.equal(text(`laptop-${name}-start`),open);assert.equal(text(`laptop-${name}-state`),'Running');assert.equal(text('laptop-notice-text'),'Ready.');
@@ -79,10 +78,10 @@ async function laptop(){
     assert.equal(text(`laptop-${name}-start`),closed,'a link that is being closed is not offered');
     status.laptop[flag]=false;status.laptop.job={...status.laptop.job,state:'done',message:'x'};await poll();
   }
-  // The chat page is part of the desktop's DSH; stopping an agent at work ends its task.
-  status.laptop.agent=true;status.dsh=false;await poll();context.location.href='';elements['laptop-agent-start'].onclick();assert.equal(context.location.href,'');assert.match(text('laptop-notice-text'),/DSH of the desktop, which is stopped/);status.dsh=true;
-  elements['laptop-agent-stop'].onclick();assert.match(text('confirm-detail'),/^It is not working on anything\./);await answer('cancel');status.laptop.agent_busy=true;await poll();
-  elements['laptop-agent-stop'].onclick();assert.match(text('confirm-detail'),/^It is working\. Its current task ends and is not run again\./);await answer('cancel');status.laptop.agent=status.laptop.agent_busy=false;
+  // The shared chat works in the same DSH, and stopping it ends that task.
+  status.laptop.dsh=true;await poll();elements['laptop-dsh-stop'].onclick();assert.match(text('confirm-detail'),/^This force-stops/);await answer('cancel');
+  status.laptop.agent_busy=true;await poll();assert.equal(text('laptop-dsh-state'),'Working on a chat');assert.equal(text('laptop-dsh-start'),'Open DSH ↗');
+  elements['laptop-dsh-stop'].onclick();assert.match(text('confirm-detail'),/^It is working on a chat\. That task ends and is not run again\./);await answer('cancel');status.laptop.dsh=status.laptop.agent_busy=false;await poll();
   // DSH without a model is worth a word.
   status.laptop.running=null;await elements['laptop-dsh-start'].onclick();status.laptop.dsh=true;status.laptop.job={...status.laptop.job,state:'done',message:'Laptop DSH ready.'};await poll();
   assert.equal(text('laptop-notice-text'),'Laptop DSH ready. Start a model on the laptop before you chat.');
@@ -105,7 +104,7 @@ async function power(){
     status.laptop.state='offline';await poll();assert.deepEqual(rows(),want);status.laptop.state='online';status.laptop.power=null;await poll();assert.deepEqual(rows(),ON);
   }
   // Away: the same places, other offers. Waking needs no confirmation.
-  for(const [state,word] of [['asleep','Asleep'],['off','Off'],['offline','Offline']]){await away(state);assert.deepEqual(rows(),OFF);assert.equal(text('laptop-power-state'),word);assert.equal(text('connection'),word);assert.equal(text('laptop-vram'),'—');for(const i of [0,1,2])assert.equal(elements['laptop-power-'+i].disabled,false);assert.equal(elements['laptop-agent-start'].disabled,true);}
+  for(const [state,word] of [['asleep','Asleep'],['off','Off'],['offline','Offline']]){await away(state);assert.deepEqual(rows(),OFF);assert.equal(text('laptop-power-state'),word);assert.equal(text('connection'),word);assert.equal(text('laptop-vram'),'—');for(const i of [0,1,2])assert.equal(elements['laptop-power-'+i].disabled,false);assert.equal(elements['laptop-dsh-start'].disabled,true);}
   await away('asleep');assert.equal(text('laptop-loaded-name'),'Laptop is asleep');await away('off','It only starts by hand now: its Wi-Fi is off.');assert.equal(text('laptop-loaded-name'),'Laptop is off');assert.match(text('laptop-model-detail'),/by hand/);
   for(const [i,action,doing] of [[0,'turn_on','Turning on laptop…'],[2,'wake','Waking laptop…']]){
     elements.confirm.open=false;tap(i);await settle();assert.equal(elements.confirm.open,false);assert.equal(laptopWrites.at(-1).action,action);await poll();assert.equal(rows()[i],doing+' ');
@@ -180,7 +179,7 @@ async function run(){
   status.job={...status.job,state:'done',message:'OpenCode stopped.'};await poll();
   await header();await laptop();await power();await dialogs();
   console.log('Device menu passed: open, keys, tap outside, choose, remember, plain title on other tabs.');
-  console.log('Laptop UI passed: on-demand reading, model, DSH, OpenCode, chat agent, refusal, lost request, action from elsewhere, power rows on and away, failures, no answer reused.');
+  console.log('Laptop UI passed: on-demand reading, model, DSH with the shared chat, OpenCode, refusal, lost request, action from elsewhere, power rows on and away, failures, no answer reused.');
   console.log('UI tests passed: absolute stop/opencode-stop confirmation/cancel, stopped/ready/loading, model selection, active worker lockout, restart confirmation/cancel, offline/reconnect, lost request recovery, action failure, shutdown-duplicate dedupe.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

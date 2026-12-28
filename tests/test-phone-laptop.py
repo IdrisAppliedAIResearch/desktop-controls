@@ -54,7 +54,7 @@ class FakeLink:
         return answer
 
 COMMANDS = {**{'model ' + key: value for key, value in m.MODEL.items()}, **{' '.join(key): value for key, value in m.SERVICE.items()},
-            **m.POWER, **{key + ' agent': value for key, value in m.CHAT_AGENT.items()}}
+            **m.POWER}
 PLAIN = {'running': None, 'dsh': False, 'chat': False}
 def reading(**now):
     return (0, json.dumps({**PLAIN, **now}), '')
@@ -68,7 +68,6 @@ def test_commands_are_fixed_and_known_on_the_laptop():
     for command in (*m.MODEL.values(), *m.SERVICE.values(), m.POWER['sleep']):
         words = command.split('phone-services.ps1 ')[1].split()
         assert words[0] in actions and (len(words) == 1 or words[1] in services), command
-    assert m.CHAT_AGENT['start'].endswith(r'\bin\bridge-up.ps1') and m.CHAT_AGENT['stop'].endswith(r'\bin\bridge-down.ps1')
     assert 'New-ScheduledTaskTrigger' not in SERVICES and '-Trigger' not in SERVICES, 'nothing on the laptop may start by itself'
     assert '--bg' not in SERVICES, 'the address must end with the service'
     # DSH lowers the protection of the folder it works in: never the home folder.
@@ -169,14 +168,6 @@ def test_sleep_and_shut_down_wait_for_silence():
     with mock.patch.object(m, 'time', Clock()): m.Runtime(link).wait_for_silence('never')
     assert link.reach.call_count == 6
     print('sleep and shut down OK')
-
-def test_chat_agent_has_its_own_start_and_stop():
-    link = FakeLink(start_agent=(0, 'started HarnessBridgeLaptopHeadless\n', '')); runtime = m.Runtime(link)
-    assert runtime.start_agent() is None and runtime.stop_agent() is None and link.calls == ['start agent', 'stop agent'], 'the model is not touched'
-    link.answers['start_agent'] = (0, 'already running\n', ''); assert 'already running' in runtime.start_agent()
-    link.answers['stop_agent'] = (1, '', 'port 4101 is still in use\n')
-    with raises(RuntimeError, 'port 4101 is still in use'): runtime.stop_agent()
-    print('chat agent OK')
 
 def test_start_guards_like_the_desktop():
     muse = {'model': 'muse', 'state': 'ready', 'busy': False}

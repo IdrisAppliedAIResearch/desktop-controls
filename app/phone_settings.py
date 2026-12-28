@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
+CHAT = Path.home() / 'agent-channel'      # where the shared chat keeps its files
 
 
 def load():
@@ -24,7 +25,10 @@ SETTINGS = load()
 
 
 def sign_in(port):
-    """The header that OpenCode wants to see on port 4096, unless opencode_password is false. Without a password file OpenCode refuses the request."""
+    """The header that a service on this PC wants to see. Without the file it is in, the request goes out as it is, and may be refused.
+    OpenCode, port 4096: its password, unless opencode_password is false. The shared chat, port 4100: the token that its app asks for."""
+    token = CHAT / 'ui.token'
+    if port == 4100 and token.exists(): return {'X-UI-Token': token.read_text(encoding='utf-8').strip()}
     secret = HERE / '.opencode-server-password'
     if port != 4096 or not SETTINGS.get('opencode_password', True) or not secret.exists(): return {}
     return {'Authorization': 'Basic ' + base64.b64encode(f"opencode:{secret.read_text(encoding='utf-8').strip()}".encode()).decode()}

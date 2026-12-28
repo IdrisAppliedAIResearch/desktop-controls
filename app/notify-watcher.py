@@ -25,6 +25,7 @@ OPENCODE = "http://127.0.0.1:4096"
 CLICK_URL = f"http://{SETTINGS['desktop']['name']}:4096"
 DSH_SESSIONS = Path(os.path.expanduser("~/.dsh/sessions"))
 DSH_CLICK = f"http://{SETTINGS['desktop']['address']}:3081"
+CHAT_REGISTRY = Path(os.path.expanduser("~/agent-channel/harness-data/conversations.json"))
 DSH_POLL = 3
 # Startup seeding is for recently raised actionable requests, not history replay.
 PENDING_SEED_MAX_AGE_MS = 5 * 60 * 1000
@@ -348,6 +349,21 @@ def _dsh_removal_approval_reason(data):
     return (reason[:140] + "…") if len(reason) > 140 else reason
 
 
+def _in_a_chat(state):
+    """Whether a session belongs to the shared chat. Its permission questions are told by
+    desktop-notifications.py, which links to the chat, where they can be answered."""
+    try:
+        chats = json.loads(CHAT_REGISTRY.read_text(encoding="utf-8"))
+        return bool(state.get("sid")) and any(chat.get("sessionId") == state["sid"] for chat in chats)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
+def _dsh_ask(state, push, message):
+    if not _in_a_chat(state):
+        push("✋ Needs approval", message, priority=4, click=state.get("click"))
+
+
 def _dsh_process(path, entry, push):
     etype, data = entry.get("type"), entry.get("data") or {}
     # dsh_tick guarantees the state exists, keyed by the string path.
@@ -357,6 +373,7 @@ def _dsh_process(path, entry, push):
         # v4 session headers carry the id at the top level, not in data.
         sid = entry.get("id") or data.get("id")
         state["slug"] = (sid or state.get("slug") or "")[-8:]
+        state["sid"] = sid
         state["click"] = f"{DSH_CLICK}/session/{sid}" if sid else DSH_CLICK
         return
     if etype == "session/title":
@@ -398,8 +415,7 @@ def _dsh_process(path, entry, push):
             approvals = state.setdefault("approvals", [])
             approvals.append(rid)
             del approvals[:-200]
-            push("✋ Needs approval", _dsh_approval_message(label, data), priority=4,
-                 click=state.get("click"))
+            _dsh_ask(state, push, _dsh_approval_message(label, data))
         return
     if etype == "approval/decided":
         return
@@ -422,7 +438,7 @@ def _dsh_process(path, entry, push):
             del approvals[:-200]
             reason = _dsh_removal_approval_reason(data)
             msg = f"{label} · {reason}" if reason else label
-            push("✋ Needs approval", msg, priority=4, click=state.get("click"))
+            _dsh_ask(state, push, msg)
 
 
 def _dsh_result_call_id(data):
@@ -471,8 +487,7 @@ def _dsh_pending(path, entries, push):
     for entry, data in open_approvals:
         if data["id"] not in decided and recent(entry):
             _dsh_state[key]["approvals"] = [data["id"]]
-            push("✋ Needs approval", _dsh_approval_message(label, data), priority=4,
-                 click=_dsh_state[key].get("click"))
+            _dsh_ask(_dsh_state[key], push, _dsh_approval_message(label, data))
             break
     for entry, data in open_approval_calls:
         cid = data.get("callId")
@@ -480,7 +495,7 @@ def _dsh_pending(path, entries, push):
             _dsh_state[key]["approvals"] = [cid]
             reason = _dsh_removal_approval_reason(data)
             msg = f"{label} · {reason}" if reason else label
-            push("✋ Needs approval", msg, priority=4, click=_dsh_state[key].get("click"))
+            _dsh_ask(_dsh_state[key], push, msg)
             break
     for call_id, entry, data in open_calls:
         if call_id and call_id not in results and recent(entry):

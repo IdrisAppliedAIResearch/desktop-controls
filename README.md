@@ -102,7 +102,7 @@ npm run release -- back    # undoes the last release
 - **Keep OpenCode's password.** Without it, everyone in your tailnet can run commands there too, and so can another website that is open on the same computer: OpenCode does not check which name it is called by (DNS rebinding).
 - This page and the DSH proxy do check: the host name, the origin, and the page also a token for every action. Other websites cannot use them.
 - The page offers fixed actions only. It never runs a command that came from the browser.
-- Push messages carry task names and the first lines of a result through [ntfy.sh](https://ntfy.sh). Whoever knows your topic can read them, so treat it like a password.
+- Push messages carry task names, the first lines of a result, and what an agent wants a permission for through [ntfy.sh](https://ntfy.sh). Whoever knows your topic can read them, so treat it like a password.
 
 Please report a security problem privately, under *Security* → *Report a vulnerability*.
 

@@ -82,7 +82,7 @@ class Laptop:
     def submit(self, body): raise page.laptop_module.Problem(409, 'This is the demo. Nothing was sent to a laptop.')
 
     def status(self, looking=False):
-        return {'state': 'online', 'problem': None, 'sampled_at': time.time(), 'running': {'model': 'muse', 'state': 'ready', 'busy': True, 'context': 218_112}, 'busy': True, 'agent_busy': True, 'agent': True, 'dsh': True, 'chat': False,
+        return {'state': 'online', 'problem': None, 'sampled_at': time.time(), 'running': {'model': 'muse', 'state': 'ready', 'busy': True, 'context': 218_112}, 'busy': True, 'agent_busy': True, 'dsh': True, 'chat': False,
                 'cpu_percent': 23, 'gpu': {'utilization': 91, 'temperature': 66, 'watts': 84}, 'vram': {'used_gb': 10.9, 'total_gb': 12.0}, 'ram': {'used_gb': 13.2, 'total_gb': 32.0}, 'job': None, 'power': None}
 
 

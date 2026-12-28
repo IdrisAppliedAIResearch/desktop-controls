@@ -11,6 +11,9 @@ from phone_settings import SETTINGS, sign_in
 
 BASE = 'http://127.0.0.1:4098'
 CLICK = f"http://{SETTINGS['desktop']['name']}:4098/"
+# The shared chat: its app as the phone reaches it, and its state.
+CHAT = f"https://{SETTINGS['desktop']['host']}:8446/group/"
+CHAT_API = 'http://127.0.0.1:4100/api/state'
 ACTIVE = {'queued','starting','dispatching','running','needs_approval','finishing'}
 
 def excerpt(value, limit=240):
@@ -164,6 +167,22 @@ class DesktopNotifications:
                 self.emit('memory:'+str(int(self.low_memory_since)),'⚠️ System memory low',f"{max(0,free):.1f} GB free of {ram['total_gb']:.1f} GB for over a minute. Model work may slow down; review memory use in Metrics.",4,CLICK+'?view=metrics');self.memory_alerted=True
         elif free>4:self.low_memory_since=None;self.memory_alerted=False
 
+    def chat_snapshot(self, chat, approvals):
+        """Permission questions that wait in the shared chat, from either computer's agent."""
+        for ask in approvals:
+            device='Laptop' if ask.get('device')=='laptop' else 'Desktop'
+            detail=excerpt(ask.get('reason') or ask.get('command') or 'Open the chat to answer.',180)
+            self.emit('chat-approval:'+str(ask.get('id')),f'✋ {device} needs your permission',excerpt(chat.get('title') or 'Chat',60)+'\n'+detail,
+                      priority=4,click=CHAT+'?'+urlencode({'chat':chat.get('id')}))
+
+    def chats(self):
+        with urllib.request.urlopen(urllib.request.Request(CHAT_API,headers=sign_in(4100)),timeout=5) as response:state=json.load(response)
+        for chat in state.get('conversations',[]):
+            # Chats of tests and scripts are quiet.
+            if not chat.get('needs_you') or chat.get('quiet'):continue
+            with urllib.request.urlopen(urllib.request.Request(CHAT_API+'?'+urlencode({'conversation':chat['id']}),headers=sign_in(4100)),timeout=5) as response:one=json.load(response)
+            self.chat_snapshot(chat,one.get('approvals',[]))
+
     def poll(self):
         while True:
             try:
@@ -174,6 +193,9 @@ class DesktopNotifications:
             except Exception:
                 self.down+=1
                 if self.down==3:self.emit('desktop-down:'+str(int(self.clock())),'Desktop controls unavailable','The control service has not responded for three checks.',4,link())
+            # The chat runs inside the desktop's DSH, which may be off.
+            try:self.chats()
+            except Exception:pass
             # OpenCode can be intentionally stopped while Desktop remains available.
             try:
                 for endpoint in ('permission','question'):

@@ -134,8 +134,8 @@ $('device').addEventListener('focusout',event=>{if(event.relatedTarget&&!$('devi
 // that one device never waits for the other.
 let laptopPending=JSON.parse(sessionStorage.getItem('laptop-pending')||'null'),laptopSubmitting=false;
 const laptopModels={qwen4:'qwen4-35b-a3b',muse:'muse-glimmer'};
-const LAPTOP=SETTINGS.laptop,CHAT=SETTINGS.desktop+':8446/group/';
-const LAPTOP_SERVICES=[['opencode','chat','chat_stop','Start OpenCode','Open OpenCode ↗'],['dsh','dsh','dsh_stop','Start DSH','Open DSH ↗'],['agent','agent','agent_stop','Start chat agent','Open chat ↗']];
+const LAPTOP=SETTINGS.laptop;
+const LAPTOP_SERVICES=[['opencode','chat','chat_stop','Start OpenCode','Open OpenCode ↗'],['dsh','dsh','dsh_stop','Start DSH','Open DSH ↗']];
 function laptopNote(text,error=false,progress=false){$('laptop-notice').hidden=!text;$('laptop-notice-text').textContent=text;$('laptop-notice').classList.toggle('error',error);$('laptop-progress').hidden=!progress;}
 function saveLaptopPending(value){laptopPending=value;if(value)sessionStorage.setItem('laptop-pending',JSON.stringify(value));else sessionStorage.removeItem('laptop-pending');}
 function renderLaptop(){
@@ -153,7 +153,8 @@ function renderLaptop(){
   $('laptop-stop').disabled=!on;
   for(const [name,flag,stop,start,open] of LAPTOP_SERVICES){
     const up=on&&laptop[flag]&&laptopPending?.action!==stop;
-    $(`laptop-${name}-state`).textContent=!on?away:up?'Running':'Stopped';
+    // The shared chat works in the laptop's DSH too.
+    $(`laptop-${name}-state`).textContent=!on?away:up?(name==='dsh'&&laptop.agent_busy?'Working on a chat':'Running'):'Stopped';
     $(`laptop-${name}-start`).textContent=up?open:start;
     $(`laptop-${name}-start`).disabled=!on||(!up&&working);
     $(`laptop-${name}-stop`).disabled=!on;
@@ -181,7 +182,7 @@ function renderPower(laptop,on,checking,away){
     button.classList.toggle('danger',!['turn_on','wake'].includes(action));button.classList.toggle('working',Boolean(mine&&busy));button.disabled=!laptop||checking||busy;
   });
 }
-function laptopWorkingText(action){return {start:'Loading the laptop model. Cold starts can take a few minutes.',stop:'Stopping the laptop model and freeing memory…',chat_start:'Starting OpenCode on the laptop…',chat_stop:'Stopping OpenCode on the laptop…',dsh_start:'Starting DSH on the laptop…',dsh_stop:'Stopping DSH on the laptop…',agent_start:'Starting the chat agent…',agent_stop:'Stopping the chat agent…'}[action]||'Working…';}
+function laptopWorkingText(action){return {start:'Loading the laptop model. Cold starts can take a few minutes.',stop:'Stopping the laptop model and freeing memory…',chat_start:'Starting OpenCode on the laptop…',chat_stop:'Stopping OpenCode on the laptop…',dsh_start:'Starting DSH on the laptop…',dsh_stop:'Stopping DSH on the laptop…'}[action]||'Working…';}
 async function followLaptopJob(){
   let job=state.laptop?.job;
   // Also follows an action that was started from another phone or tab.
@@ -219,17 +220,11 @@ async function laptopPower(action,confirmation){
 $('laptop-start').onclick=()=>laptopService('start');
 $('laptop-opencode-start').onclick=()=>{if(state?.laptop?.chat){location.href=LAPTOP+':8443';return;}laptopService('chat_start');};
 $('laptop-dsh-start').onclick=()=>{if(state?.laptop?.dsh){location.href=LAPTOP+':8445/';return;}laptopService('dsh_start');};
-$('laptop-agent-start').onclick=()=>{
-  if(!state?.laptop?.agent){laptopService('agent_start');return;}
-  // The chat page itself is part of the desktop's DSH.
-  if(state.dsh)location.href=CHAT;else laptopNote('The chat opens with the DSH of the desktop, which is stopped. Start that first.',true);
-};
 let laptopConfirmedAction=null;
 const LAPTOP_CONFIRMATIONS={
-  laptop_stop:()=>({title:'Stop the laptop model?',detail:'This force-stops the model on the laptop and frees its GPU memory, even if a chat or the chat agent is using it.',confirm:'Stop model',run:()=>laptopService('stop','STOP LAPTOP MODEL')}),
+  laptop_stop:()=>({title:'Stop the laptop model?',detail:'This force-stops the model on the laptop and frees its GPU memory, even if a chat is using it.',confirm:'Stop model',run:()=>laptopService('stop','STOP LAPTOP MODEL')}),
   laptop_chat_stop:()=>({title:'Stop OpenCode on the laptop?',detail:'This force-stops OpenCode on the laptop and disables its phone link, even if a chat or approval is active. Saved sessions stay on disk.',confirm:'Stop OpenCode',run:()=>laptopService('chat_stop','STOP LAPTOP OPENCODE')}),
-  laptop_dsh_stop:()=>({title:'Stop DSH on the laptop?',detail:'This force-stops the DSH web server on the laptop, even if a DSH session is mid-turn. Saved sessions stay on disk and can be reopened later. The laptop model and the chat agent are not touched.',confirm:'Stop DSH',run:()=>laptopService('dsh_stop','STOP LAPTOP DSH')}),
-  laptop_agent_stop:()=>({title:'Stop the chat agent?',detail:(state.laptop.agent_busy?'It is working. Its current task ends and is not run again.':'It is not working on anything.')+' The next chat message for the laptop starts it by itself. The laptop model is not touched.',confirm:'Stop chat agent',run:()=>laptopService('agent_stop','STOP CHAT AGENT')}),
+  laptop_dsh_stop:()=>({title:'Stop DSH on the laptop?',detail:(state.laptop.agent_busy?'It is working on a chat. That task ends and is not run again. ':'')+'This force-stops the DSH web server on the laptop, even if a DSH session is mid-turn. Saved sessions stay on disk and can be reopened later. The next chat message for the laptop starts it by itself. The laptop model is not touched.',confirm:'Stop DSH',run:()=>laptopService('dsh_stop','STOP LAPTOP DSH')}),
   laptop_sleep:()=>({title:'Put the laptop to sleep?',detail:'This suspends the laptop. Everything open there stays open and pauses, running chats included. Wake it again from this card.',confirm:'Sleep laptop',run:()=>laptopPower('sleep','SLEEP LAPTOP')}),
   laptop_restart:()=>({title:'Restart laptop?',detail:(laptopWasOn?'This restarts the laptop and force-stops apps there.':'This wakes the laptop first, then restarts it and force-stops apps there.')+' The laptop boots to the login screen; sign in with your PIN.',confirm:'Restart laptop',run:()=>laptopPower('restart','RESTART LAPTOP')}),
   laptop_shutdown:()=>({title:'Shut down laptop?',detail:'This shuts down the laptop. Unsaved work on the laptop may be lost. It can then only be switched on by hand; a sleeping laptop can be woken from here.',confirm:'Shut down laptop',run:()=>laptopPower('shutdown','SHUT DOWN LAPTOP')})};
@@ -237,7 +232,6 @@ function laptopConfirmAction(action){laptopConfirmedAction=LAPTOP_CONFIRMATIONS[
 $('laptop-stop').onclick=()=>laptopConfirmAction('laptop_stop');
 $('laptop-opencode-stop').onclick=()=>laptopConfirmAction('laptop_chat_stop');
 $('laptop-dsh-stop').onclick=()=>laptopConfirmAction('laptop_dsh_stop');
-$('laptop-agent-stop').onclick=()=>laptopConfirmAction('laptop_agent_stop');
 for(const i of [0,1,2])$('laptop-power-'+i).onclick=()=>{const action=powerRows()[i];if(['turn_on','wake'].includes(action))laptopPower(action);else laptopConfirmAction('laptop_'+action);};
 $('confirm').addEventListener('close',()=>{const spec=laptopConfirmedAction;laptopConfirmedAction=null;if($('confirm').returnValue==='yes'&&spec)spec.run();});
 // The Pi power bridge injects its own shutdown row into this card; hide the duplicate so the card shows a single row.

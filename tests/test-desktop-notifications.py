@@ -1,7 +1,10 @@
 import importlib.util
+import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 from under_test import APP
 
 spec=importlib.util.spec_from_file_location('desktop_notifications',APP/'desktop-notifications.py')
@@ -54,6 +57,22 @@ class NotificationsTest(unittest.TestCase):
         self.n.schedule_snapshot({'tasks':[],'runs':[{'id':'orphan','task_id':'missing','state':'running','task':{'title':'Saved name','model':'27b'}}]})
         self.assertIn('Saved name',self.sent[-1][0][0]);self.assertIn('Qwen 27B',self.sent[-1][0][1])
         self.assertEqual(m.duration({}),'')
+    def test_permission_questions_in_the_chat(self):
+        ask={'id':'a1','device':'laptop','tool':'pwsh','reason':'This removes a file. token=aaaabbbb11112222','command':'Remove-Item x'}
+        for _ in range(2):self.n.chat_snapshot({'id':'c 1','title':'Tidy up'},[ask])
+        self.assertEqual(len(self.sent),1);(title,body),options=self.sent[0][0][:2],self.sent[0][1]
+        self.assertEqual((title,options['priority']),('✋ Laptop needs your permission',4));self.assertTrue(options['click'].endswith('/group/?chat=c+1'))
+        self.assertIn('Tidy up\nThis removes a file.',body);self.assertNotIn('aaaabbbb11112222',body)
+        self.n.chat_snapshot({'id':'c2','title':'Other'},[{'id':'a2','command':'Remove-Item y'}]);self.assertIn('Desktop needs',self.sent[-1][0][0]);self.assertIn('Remove-Item y',self.sent[-1][0][1])
+    def test_quiet_chats_stay_quiet(self):
+        chats=[{'id':'test','needs_you':True,'quiet':True},{'id':'calm','needs_you':False},{'id':'real','title':'Real','needs_you':True}];asked=[]
+        class Answer(io.BytesIO):
+            __enter__=lambda self:self
+            __exit__=lambda *_:None
+        def urlopen(url,timeout):
+            asked.append(url.full_url.partition('?')[2]);return Answer(json.dumps({'conversations':chats,'approvals':[{'id':'x','device':'desktop','reason':'Why'}]}).encode())
+        with unittest.mock.patch.object(m.urllib.request,'urlopen',urlopen):self.n.chats()
+        self.assertEqual((asked,len(self.sent)),(['','conversation=real'],1))
     def test_approval_and_question_details(self):
         self.n.schedule_snapshot(self.snapshot('succeeded'))
         self.n.attention({'type':'permission.asked','properties':{'id':'p','sessionID':'ses1','permission':'deletion','patterns':['C:/Downloads/old-report.txt']}},{})

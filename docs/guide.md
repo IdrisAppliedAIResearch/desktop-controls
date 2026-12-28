@@ -8,13 +8,15 @@ Tap the name at the top to switch between the desktop and the laptop. The page r
 | --- | --- |
 | Model | Starts, switches or stops the model. Switching first stops the old one completely, so its memory is free. A model that is working is not switched. Stop always works. |
 | OpenCode, DSH | Start the agent's web page and open it, or stop it. Saved sessions stay on disk. |
-| Chat agent (laptop) | The laptop's half of the shared chat. It starts by itself when a chat needs it and stops when it has been idle for a while, so *Stopped* is its normal state. |
+| DSH (laptop) | It also does the laptop's part of the shared chat, so a chat starts it by itself. Then it stops again after half an hour without work. If you start it yourself, it stays on. |
 | Status | GPU memory, RAM, and whether the device is busy. |
 | Device | Desktop: restart, shut down, scheduled start. Laptop: shut down, restart and sleep while it is on; turn on, restart and wake while it is not. |
 
 Stopping, restarting and shutting down ask first, and then force their way through whatever is running. An action is never repeated because its answer was lost.
 
 A script that sends an action can add `"quiet": true`. Then the phone hears only of a failure.
+
+The phone also hears when an agent waits for a permission. For the shared chat, a tap on that message opens the chat, where it can be answered.
 
 ## The laptop
 
@@ -25,10 +27,12 @@ It stays an ordinary laptop. Nothing starts there at boot or on a timer. Everyth
 - **Waking** sends a wake-on-LAN packet until the laptop answers, for up to 90 seconds. On Wi-Fi this works from sleep only. After *Shut down* it has to be switched on by hand.
 - **Live values** come over one SSH connection that is open only while someone looks at them. Looking never wakes a sleeping laptop.
 - **DSH there** works in the folder `PycharmProjects`. Never point it at the home folder: DSH lowers the protection of the folder it works in.
-- **Logs and tasks there:** `llm-control\logs`, and the scheduled tasks `PhoneDsh` and `PhoneOpenCode`, which have no trigger.
+- **Logs and tasks there:** `llm-control\logs`, and the scheduled tasks `PhoneDsh`, `PhoneDshDesktop` (while somebody is signed in) and `PhoneOpenCode`. None has a trigger.
 - The size of a model's window is written in `laptop/phone-dsh.patch.yml`, `laptop/phone-opencode.json` and `LAPTOP_CONTEXT` in `phone-metrics.py`. Keep them equal to what the model is started with.
 
 After a change in `laptop/`, run `laptop\deploy-laptop.ps1`. After a change to DSH or OpenCode on the desktop, `python laptop\sync-laptop.py` says how the laptop's copy differs, and `apply` copies it over. Models, chats, sign-ins and `AGENTS.md` stay each machine's own.
+
+`laptop\share-exa-key.ps1` gives the laptop the desktop's key for [opencode-toolkit](https://github.com/IdrisAppliedAIResearch/opencode-toolkit)'s web search, if you use one. The laptop encrypts it for itself.
 
 ## Metrics
 

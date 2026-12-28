@@ -10,13 +10,13 @@ sleep only: it is on Wi-Fi, which is off once the laptop is shut down.
 Sleep/restart/shutdown: a job is saved BEFORE it is carried out, so a lost
 answer never repeats one.
 Model, DSH and OpenCode: llm-control\\phone-services.ps1 there, from the laptop folder here.
-Chat agent: the shared chat's own bin\\bridge-up.ps1 and bridge-down.ps1.
+The shared chat works in that DSH as well, and starts it when it needs it.
 Live readings: laptop\\phone-read.js, sent over a connection that is open only while
 someone looks at the page. Tokens: the same script, reading what is already on disk.
 """
 import concurrent.futures, contextlib, http.client, json, os, re, socket, subprocess, threading, time, uuid
 from pathlib import Path
-from phone_settings import SETTINGS
+from phone_settings import SETTINGS, sign_in
 
 ROOT = Path(__file__).resolve().parent
 LAPTOP = SETTINGS['laptop']
@@ -37,7 +37,6 @@ SERVICES = POWERSHELL + rf'-File {LAPTOP_HOME}\llm-control\phone-services.ps1 '
 POWER = {'sleep': SERVICES + 'sleep', 'shutdown': 'echo accepted & shutdown /s /t 0 /f', 'restart': 'echo accepted & shutdown /r /t 0 /f'}
 MODEL = {key: SERVICES + 'model ' + key for key in ('muse', 'qwen4', 'off')}
 SERVICE = {(verb, name): f'{SERVICES}{verb} {name}' for verb in ('start', 'stop') for name in ('dsh', 'opencode')}
-CHAT_AGENT = {'start': POWERSHELL + rf'-File {LAPTOP_HOME}\bin\bridge-up.ps1', 'stop': POWERSHELL + rf'-File {LAPTOP_HOME}\bin\bridge-down.ps1'}
 READ = 'node --no-warnings -'
 # Unattended, Windows would go back to sleep two minutes after a remote wake, in front of the viewer.
 WATCH = POWERSHELL + rf'-Command ". {LAPTOP_HOME}\bin\stay-awake.ps1; {READ}"'
@@ -122,7 +121,7 @@ def chat_agent_working():
     """What the shared chat says about its laptop agent. False when the chat is not running."""
     conn = http.client.HTTPConnection('127.0.0.1', SHARED_CHAT_PORT, timeout=1)
     try:
-        conn.request('GET', '/api/state')
+        conn.request('GET', '/api/state', headers=sign_in(SHARED_CHAT_PORT))
         response = conn.getresponse()
         state = json.loads(response.read()) if response.status == 200 else {}
         return bool(((state.get('presence') or {}).get('laptop') or {}).get('working'))
@@ -224,13 +223,6 @@ class Runtime:
                 raise RuntimeError(f'{name} started on the laptop, but Tailscale could not expose it to the phone.')
             time.sleep(2)
 
-    def start_agent(self):
-        if 'already' in self.command(CHAT_AGENT['start'], 90):
-            return 'Chat agent was already running. No action was taken.'
-
-    def stop_agent(self):
-        self.command(CHAT_AGENT['stop'], 60)
-
     # ---- power ----
 
     def answers(self):
@@ -312,8 +304,6 @@ ACTIONS = {
     'chat_stop': ('stop_chat', 'STOP LAPTOP OPENCODE', 'Laptop OpenCode stopped.'),
     'dsh_start': ('start_dsh', None, 'Laptop DSH ready.'),
     'dsh_stop': ('stop_dsh', 'STOP LAPTOP DSH', 'Laptop DSH stopped.'),
-    'agent_start': ('start_agent', None, 'Chat agent ready.'),
-    'agent_stop': ('stop_agent', 'STOP CHAT AGENT', 'Chat agent stopped.'),
     'turn_on': ('turn_on', None, 'The laptop is on.'),
     'wake': ('turn_on', None, 'The laptop is on.'),
     'restart': ('restart', 'RESTART LAPTOP', 'The laptop is back on.'),
@@ -321,7 +311,7 @@ ACTIONS = {
     'shutdown': ('shut_down', 'SHUT DOWN LAPTOP', 'The laptop is off.'),
 }
 POWER_ACTIONS = ('turn_on', 'wake', 'restart', 'sleep', 'shutdown')
-PRIORITY = ('stop', 'chat_stop', 'dsh_stop', 'agent_stop', *POWER_ACTIONS)
+PRIORITY = ('stop', 'chat_stop', 'dsh_stop', *POWER_ACTIONS)
 
 
 class Problem(Exception):

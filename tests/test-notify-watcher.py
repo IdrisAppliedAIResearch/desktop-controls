@@ -314,6 +314,21 @@ class DshTickTests(unittest.TestCase):
         self.tick()
         self.assertEqual(len(self.pushes), 1)
 
+    def test_the_chat_tells_of_its_own_permission_questions(self):
+        self.module.CHAT_REGISTRY = self.base / "conversations.json"
+        self.module.CHAT_REGISTRY.write_text(json.dumps([{"id": "chat", "sessionId": SID}]), encoding="utf-8")
+        call = {"seq": 1, "type": "tool/call", "time": int(time.time() * 1000), "data": {
+            "callId": "r1", "name": "approved_removal", "arguments": json.dumps({"command": "Remove-Item x", "reason": "scratch"})}}
+        write_session(self.base, f"{CWD_DIR}/{SID}", [self.header(), call])
+        self.tick()  # already waiting when the watcher starts
+        write_session(self.base, f"{CWD_DIR}/{SID}", [self.header(), call, {**call, "seq": 2, "data": {**call["data"], "callId": "r2"}}])
+        self.tick()  # and one that comes later
+        self.assertEqual(self.pushes, [])
+        self.module.CHAT_REGISTRY.write_text("[]", encoding="utf-8")
+        write_session(self.base, f"{CWD_DIR}/{SID}", [self.header(), call, *({**call, "seq": int(which[1]), "data": {**call["data"], "callId": which}} for which in ("r2", "r3"))])
+        self.tick()
+        self.assertEqual(len(self.pushes), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -56,11 +56,11 @@ function cpuTimes() {
 
 let last = cpuTimes();
 async function sample() {
-  const [running, card, dsh, dshBackend, chat, agent] = await Promise.all([model(), gpu(), listening(3092), listening(3091), listening(4096), listening(4101)]);
+  const [running, card, dsh, dshBackend, chat] = await Promise.all([model(), gpu(), listening(3092), listening(3091), listening(4096)]);
   const now = cpuTimes(), spent = now.total - last.total;
   const cpu_percent = spent ? Math.round((1 - (now.idle - last.idle) / spent) * 1000) / 10 : 0;
   last = now;
-  return { running, dsh: dsh && dshBackend, chat, agent, cpu_percent, ...card, up_s: os.uptime(),
+  return { running, dsh: dsh && dshBackend, chat, cpu_percent, ...card, up_s: os.uptime(),
     ram: { used_gb: gb(os.totalmem() - os.freemem()), total_gb: gb(os.totalmem()) } };
 }
 
@@ -85,6 +85,7 @@ function engine() {
 async function usage() {
   const files = [];
   let room = 24 * 2 ** 20, more = false;
+  // The second one is from the time when the chat had a harness of its own on the laptop.
   for (const store of ['.dsh', '.dsh-bridge']) {
     const root = path.join(home, store, 'sessions');
     const sessions = fs.existsSync(root) ? fs.globSync('*/*/session.v4.jsonl.zstd', { cwd: root }) : [];

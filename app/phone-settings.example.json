@@ -24,6 +24,7 @@
     "laptop_skills": []
   },
   "opencode_password": true,
+  "keep_days": 0,
   "retired_models": ["qwen3.8-27b"],
   "release": {
     "folder": "C:\\Users\\you\\llm-control"

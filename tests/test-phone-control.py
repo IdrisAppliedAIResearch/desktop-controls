@@ -14,7 +14,6 @@ from under_test import APP
 spec = importlib.util.spec_from_file_location('phone_control', APP/'phone-control.py')
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-m.LOCK = Path(tempfile.gettempdir())/'no-owner-lock-here'      # one that is on here is none of the tests' business
 
 
 class FakeRuntime:
@@ -83,6 +82,7 @@ class Tests(unittest.TestCase):
         self.runtime.hold=threading.Event();self.c.submit(self.body())
         with self.assertRaises(m.Problem):self.c.submit(self.body('start',relay=True))
         self.runtime.hold.set()
+    @patch.object(m, 'LOCK', Path('no-lock-here'))
     def test_chat_reuses_running_service_and_notifier(self):
         runtime=m.Runtime()
         notifier=MagicMock();notifier.info={'cmdline':['python',str(m.ROOT/'notify-watcher.py')]}
@@ -571,6 +571,21 @@ class Tests(unittest.TestCase):
         finally:server.shutdown();server.server_close();thread.join();laptop.pool.shutdown()
     def test_status_without_a_laptop(self):
         self.assertIsNone(self.c.status()['laptop'])
+
+
+class Retention(unittest.TestCase):
+    def test_it_is_called_once_an_hour_and_not_right_at_the_start(self):
+        runtime = m.Runtime()
+        with patch.object(m.subprocess, 'Popen') as started, patch.object(m.time, 'monotonic') as clock:
+            clock.return_value = runtime.next_retention - 1
+            self.assertFalse(runtime.retire_old_chats())
+            clock.return_value += 2
+            self.assertTrue(runtime.retire_old_chats())
+            self.assertFalse(runtime.retire_old_chats())
+            clock.return_value += 3601
+            self.assertTrue(runtime.retire_old_chats())
+        self.assertEqual(started.call_count, 2)
+        self.assertTrue(started.call_args.args[0][1].endswith('chat-retention.py'))
 
 
 class OwnerLock(unittest.TestCase):

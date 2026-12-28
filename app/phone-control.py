@@ -10,6 +10,7 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import threading
 import time
 from urllib.parse import urlsplit, parse_qs, quote
@@ -124,6 +125,8 @@ class Runtime:
     def __init__(self, root=ROOT):
         self.root = Path(root)
         self.chat_lock = threading.RLock()
+        # A minute after the start, which in the morning is before the first scheduled task.
+        self.next_retention = time.monotonic() + 60
 
     def _is_router(self, proc):
         try:
@@ -462,6 +465,15 @@ class Runtime:
         if not current:
             self.launch('serve-notify.ps1')
 
+    def retire_old_chats(self):
+        """Old chats of subagents and old runs go, if the settings say after how many days. The program finds out by itself what is due."""
+        if time.monotonic() < self.next_retention:
+            return False
+        self.next_retention = time.monotonic() + 3600
+        subprocess.Popen([sys.executable, str(self.root/'chat-retention.py')], cwd=self.root, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        return True
+
     def _dsh_proxy_procs(self):
         found = []
         for proc in psutil.process_iter(['name', 'cmdline']):
@@ -767,6 +779,10 @@ class Controller:
         while True:
             try:
                 self.runtime.ensure_lock()
+            except Exception:
+                pass
+            try:
+                self.runtime.retire_old_chats()
             except Exception:
                 pass
             try:

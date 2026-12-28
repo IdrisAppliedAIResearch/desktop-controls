@@ -52,6 +52,15 @@ Agents manage tasks with `python scheduled-tasks.py list`, `create`, `update`, `
 
 Nobody has to sit and wait: after ten minutes without an answer, the scheduler picks the first option of a question and refuses a permission request. In DSH it ends the turn instead. The task's report says so.
 
+## Old chats
+
+Chats of subagents and runs of tasks add up to many gigabytes. Set `keep_days` in the settings, and once a day `chat-retention.py` deletes what has not changed for that many days. We use 30. Without it, nothing is deleted.
+
+- **Goes:** chats of subagents in OpenCode and DSH, runs of tasks, and OpenCode's internal event log, which it needs only to replay a chat on another device.
+- **Stays for good:** main chats, the latest run of every task, and the token counts. A subagent's chat also stays as long as one that it started itself is newer.
+
+`python chat-retention.py --look` says what would go, and `--now` does it at once. What is gone cannot be brought back.
+
 ## Files next to the page
 
 | Path | Contents |

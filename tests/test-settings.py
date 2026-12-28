@@ -66,6 +66,12 @@ class Python(unittest.TestCase):
         self.assertIn('is missing', done.stderr)
 
 
+class OldChats(unittest.TestCase):
+    def test_nothing_is_deleted_until_somebody_wants_it(self):
+        self.assertEqual(EXAMPLE['keep_days'], 0, 'the example stands in while there are no settings')
+        self.assertIsNone(module('chat-retention.py').keep_days())
+
+
 class SharedChat(unittest.TestCase):
     """Its login is on unless a file says otherwise. Without the token we would silently hear nothing from it."""
     def setUp(self):

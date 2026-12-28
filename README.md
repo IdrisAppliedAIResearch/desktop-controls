@@ -67,6 +67,7 @@ Two parts live elsewhere. The page works without them, but not the cards that ne
 | `power_scheduler` | Name and port of the computer that starts the PC |
 | `service_desk_tests` | Optional: a folder with heartbeat files of a long test run |
 | `opencode_password` | `true`: OpenCode asks for its password. `false`: it lets everyone in, see [Security](#security) |
+| `keep_days` | `0`: nothing is deleted. `30`: chats of subagents and runs of tasks go after 30 days, see [Old chats](docs/guide.md#old-chats) |
 | `retired_models` | Models that you no longer run. Their tokens stay in the count |
 | `dsh` | For `sync-laptop.py`: the scope of your own plugins, and the skills the laptop gets |
 | `release` | The folder the page runs from, if it is not this one |

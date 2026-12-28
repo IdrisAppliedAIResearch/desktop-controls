@@ -39,6 +39,9 @@ $Services = @{
 }
 $StartedByChat = "$Root\started-by-chat"                        # the chat stops DSH only while this file is there (chat-agent.patch.yml)
 
+# The owner's lock (owner-lock): Face ID or a password in front of these pages, for every device except the PCs.
+$Lock = Join-Path (Split-Path $Root) 'AppData\Local\owner-lock'
+
 function Test-Port([int]$port) {
     [bool](Get-NetTCPConnection -LocalPort $port -LocalAddress 127.0.0.1 -State Listen -ErrorAction SilentlyContinue)
 }
@@ -142,9 +145,27 @@ $limits.CopyTo($ending, 0)
 [BitConverter]::GetBytes([uint32](0x20 -bor 0x2000)).CopyTo($ending, 16)   # priority class, kill on close
 if (-not [Native.Job]::SetInformationJobObject($job, 9, $ending, 144)) { Stop-WithReason 'Cannot tie the service to its task.' }
 
-function Start-Address {
+function Start-Address([int]$port) {
     # In the foreground on purpose: this address exists only while this program runs. Tailnet only.
-    Start-Part "phone-$Service-address" $Tailscale @('serve', "--https=$($it.Https)", "http://127.0.0.1:$($it.Port)")
+    Start-Part "phone-$Service-address" $Tailscale @('serve', "--https=$($it.Https)", "http://127.0.0.1:$port")
+}
+function Get-Door {
+    # The port to share: the lock's while it is on, otherwise the page's own. 0: it is on but cannot say where, so nothing is shared.
+    $state = $null
+    foreach ($try in 1..4) {
+        if (-not (Test-Path "$Lock\live\live.json")) { return $it.Port }
+        try { $state = Get-Content "$Lock\live\live.json" -Raw | ConvertFrom-Json; break } catch { Start-Sleep -Milliseconds 50 }   # somebody replaces it right now
+    }
+    if ($state.on -is [bool] -and -not $state.on) { return $it.Port }
+    return [int]($state.doors.$Service -as [int])
+}
+function Start-Lock([int]$door) {
+    # One program stands in front of both pages. It ends with the launcher that started it; then the other one starts it again.
+    if ($gate -and -not $gate.HasExited) { return }
+    $client = New-Object Net.Sockets.TcpClient
+    try { $client.Connect('127.0.0.1', $door) }
+    catch { $script:gate = Start-Part "phone-$Service-lock" $Node @("$Lock\app\live.mjs", "$Lock\live") "$Lock\live" }
+    finally { $client.Dispose() }
 }
 New-Item -ItemType Directory -Force (Join-Path $Root 'logs') | Out-Null
 # A new chat uses the model that is loaded, Muse Glimmer when none is.
@@ -178,9 +199,16 @@ if ($Service -eq 'dsh') {
     $main = Start-Part 'phone-opencode' (Join-Path $Npm 'opencode-ai\bin\opencode.exe') @(
         'serve', '--port', $it.Port, '--hostname', '127.0.0.1', '--print-logs', '--log-level', 'INFO')
 }
-$address = Start-Address
+$address = $null
 while (-not $main.HasExited) {
+    # The address follows the switch of the owner's lock, without a restart.
+    $door = Get-Door
+    if ($door -and $door -ne $it.Port) { try { Start-Lock $door } catch { Write-Warning "The lock did not start: $_" } }
+    if ($address -and ($address.HasExited -or $door -ne $shared)) {   # HasExited: Tailscale itself was restarted
+        Stop-Process -Id $address.Id -Force -ErrorAction SilentlyContinue; $address.WaitForExit()
+        $address = $null
+    }
+    if ($door -and -not $address) { $address = Start-Address $door; $shared = $door }
     Start-Sleep -Seconds 3
-    if ($address.HasExited) { $address = Start-Address }         # Tailscale itself was restarted
 }
 exit 1

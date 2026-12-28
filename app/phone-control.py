@@ -39,6 +39,9 @@ STOP_PORT_GRACE_S = 15
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 PS = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
+NODE = r'C:\Program Files\nodejs\node.exe'
+# The owner's lock (owner-lock): Face ID or a password in front of the pages, for every device except the PCs.
+LOCK = Path(os.environ.get('LOCALAPPDATA') or Path.home()/'AppData'/'Local')/'owner-lock'
 # 2026-12-17 (cleanup phase): the Magnitude integration constants were removed -- the
 # deepseek tile is a normal llama-swap model again (IQ2_XS on strata-dsv41 0.1.59);
 # Magnitude has no registered models and its 568 GB store + registry entry are deleted
@@ -93,6 +96,28 @@ def listening(port):
             return True
     except OSError:
         return False
+
+
+def lock_state():
+    """What the switch of the owner's lock says. Only a missing file means off: one that cannot be read counts as on."""
+    try:
+        state = json.loads((LOCK/'live'/'live.json').read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {'on': False}
+    except (OSError, ValueError):
+        return {'on': True}
+    return state if isinstance(state, dict) and isinstance(state.get('on'), bool) else {'on': True}
+
+
+def door(service, port):
+    """The port to share in the private network for a service: the lock's while it is on, otherwise the service's own."""
+    state = lock_state()
+    if not state['on']:
+        return port
+    found = (state.get('doors') or {}).get(service)
+    if not isinstance(found, int):
+        raise RuntimeError("The owner's lock is on, but it does not say where. The page was not shared.")
+    return found
 
 
 class Runtime:
@@ -321,7 +346,7 @@ class Runtime:
                     raise RuntimeError('Chat port not healthy; a just-stopped instance may still be releasing the port, retry in a minute.')
                 time.sleep(2)
         self.ensure_notifier()
-        result = subprocess.run([TAILSCALE, 'serve', '--bg', '--https=8443', 'http://127.0.0.1:4096'], capture_output=True, creationflags=NO_WINDOW, timeout=30)
+        result = subprocess.run([TAILSCALE, 'serve', '--bg', '--https=8443', f'http://127.0.0.1:{door("opencode", 4096)}'], capture_output=True, creationflags=NO_WINDOW, timeout=30)
         if result.returncode:
             raise RuntimeError('Chat started locally, but Tailscale could not expose it to the phone.')
 
@@ -406,6 +431,15 @@ class Runtime:
             # push a redundant "finished" notice.
             return 'no-op'
         return None
+
+    def ensure_lock(self):
+        """While the owner's lock is on, the pages are only reachable through its program, so it has to run."""
+        state = lock_state()
+        if not state['on'] or not isinstance(state.get('port'), int) or listening(state['port']):
+            return False
+        with (LOCK/'live'/'lock.log').open('ab') as log:
+            subprocess.Popen([NODE, str(LOCK/'app'/'live.mjs'), str(LOCK/'live')], cwd=LOCK/'live', stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=NO_WINDOW)
+        return True
 
     def ensure_notifier(self):
         # DSH turn results/questions reach the phone through the ntfy watcher, so a
@@ -731,6 +765,10 @@ class Controller:
 
     def monitor(self):
         while True:
+            try:
+                self.runtime.ensure_lock()
+            except Exception:
+                pass
             try:
                 value = self.runtime.snapshot()
                 value['sampled_at'] = time.time()

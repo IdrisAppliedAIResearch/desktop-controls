@@ -14,6 +14,7 @@ from under_test import APP
 spec = importlib.util.spec_from_file_location('phone_control', APP/'phone-control.py')
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+m.LOCK = Path(tempfile.gettempdir())/'no-owner-lock-here'      # one that is on here is none of the tests' business
 
 
 class FakeRuntime:
@@ -570,6 +571,53 @@ class Tests(unittest.TestCase):
         finally:server.shutdown();server.server_close();thread.join();laptop.pool.shutdown()
     def test_status_without_a_laptop(self):
         self.assertIsNone(self.c.status()['laptop'])
+
+
+class OwnerLock(unittest.TestCase):
+    """The lock in front of the pages. Without it, everything is as before."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.live = Path(self.folder.name)/'live'
+        self.live.mkdir()
+        patcher = patch.object(m, 'LOCK', Path(self.folder.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def switch(self, text):
+        (self.live/'live.json').write_text(text if isinstance(text, str) else json.dumps(text), encoding='utf-8')
+
+    def test_not_installed_or_off_shares_the_service_itself(self):
+        self.assertEqual(m.door('opencode', 4096), 4096)
+        self.switch({'on': False, 'doors': {'opencode': 4123}})
+        self.assertEqual(m.door('opencode', 4096), 4096)
+
+    def test_on_shares_the_lock(self):
+        self.switch({'on': True, 'port': 4120, 'doors': {'opencode': 4123}})
+        self.assertEqual(m.door('opencode', 4096), 4123)
+
+    def test_unreadable_or_without_an_address_shares_nothing(self):
+        for text in ('', '{"on": tr', 'null', '[]', '{}', '{"on": "false"}', '{"on": true}', '{"on": true, "doors": {"dsh": 4121}}'):
+            self.switch(text)
+            with self.assertRaises(RuntimeError, msg=text):
+                m.door('opencode', 4096)
+
+    def test_the_program_is_started_only_while_the_lock_is_on_and_it_is_missing(self):
+        runtime = m.Runtime(self.folder.name)
+        with patch.object(m.subprocess, 'Popen') as start, patch.object(m, 'listening', return_value=False) as up:
+            self.assertFalse(runtime.ensure_lock())
+            self.switch({'on': False, 'port': 4120})
+            self.assertFalse(runtime.ensure_lock())
+            self.switch('{"on": tr')
+            self.assertFalse(runtime.ensure_lock())
+            start.assert_not_called()
+            self.switch({'on': True, 'port': 4120})
+            self.assertTrue(runtime.ensure_lock())
+            self.assertEqual(start.call_args.args[0][1:], [str(Path(self.folder.name)/'app'/'live.mjs'), str(self.live)])
+            up.return_value = True
+            self.assertFalse(runtime.ensure_lock())
+            self.assertEqual(start.call_count, 1)
 
 
 if __name__=='__main__':unittest.main(verbosity=2)

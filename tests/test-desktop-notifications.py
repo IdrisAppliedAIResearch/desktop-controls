@@ -1,0 +1,85 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from under_test import APP
+
+spec=importlib.util.spec_from_file_location('desktop_notifications',APP/'desktop-notifications.py')
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+
+class NotificationsTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.path=Path(self.temp.name)/'state.json';self.sent=[];self.now=1000
+        self.n=m.DesktopNotifications(self.path,lambda *a,**kw:self.sent.append((a,kw)),lambda:self.now)
+    def tearDown(self):self.temp.cleanup()
+    def snapshot(self,state,**extra):return {'tasks':[{'id':'task1','session_id':'ses1','title':'Morning summary','model':'muse'}],'runs':[{'id':'r1','task_id':'task1','state':state,**extra}]}
+    def test_initial_history_and_restart_dedupe(self):
+        self.n.schedule_snapshot(self.snapshot('succeeded'));self.assertEqual(self.sent,[])
+        self.n.schedule_snapshot({'tasks':[],'runs':[{'id':'r2','task_id':'task1','state':'running'}]})
+        self.n.schedule_snapshot({'tasks':[],'runs':[{'id':'r2','task_id':'task1','state':'succeeded'}]})
+        self.assertEqual(len(self.sent),2)
+        n=m.DesktopNotifications(self.path,lambda *a,**kw:self.sent.append((a,kw)))
+        n.schedule_snapshot({'tasks':[],'runs':[{'id':'r2','task_id':'task1','state':'succeeded'}]});self.assertEqual(len(self.sent),2)
+    def test_worker_and_parent_approval_dedupe(self):
+        self.n.schedule_snapshot(self.snapshot('succeeded'))
+        child={'type':'permission.asked','properties':{'id':'child-perm','sessionID':'child','permission':'deletion'}}
+        parent={'type':'permission.asked','properties':{'id':'parent-perm','sessionID':'ses1','metadata':{'workerSessionID':'child','workerRequestID':'child-perm'}}}
+        self.n.attention(child,{'child':True});self.n.attention(parent,{'child':False})
+        self.assertEqual(len(self.sent),1);self.assertIn('worker=child',self.sent[0][1]['click'])
+    def test_reply_and_failure(self):
+        self.n.schedule_snapshot(self.snapshot('succeeded'))
+        self.n.schedule_snapshot(self.snapshot('succeeded',latest_turn={'id':'reply1','state':'failed'}))
+        self.assertEqual(self.sent[0][0][0],'❌ Morning summary');self.assertIn('Failed',self.sent[0][0][1]);self.assertIn('task=task1',self.sent[0][1]['click'])
+    def test_no_raw_prompt_and_memory_hysteresis(self):
+        self.n.schedule_snapshot(self.snapshot('running',input='PRIVATE PROMPT',report='PRIVATE REPORT'))
+        self.assertNotIn('PRIVATE',str(self.sent))
+        self.n.status_snapshot({'ram':{'total_gb':64,'used_gb':63}});self.now+=61
+        self.n.status_snapshot({'ram':{'total_gb':64,'used_gb':63}});self.n.status_snapshot({'ram':{'total_gb':64,'used_gb':63}})
+        self.assertEqual(sum(a[0]=='⚠️ System memory low' for a,k in self.sent),1)
+        self.assertIn('1.0 GB free of 64.0 GB',self.sent[-1][0][1])
+    def test_named_task_result_duration_cleanup(self):
+        self.n.schedule_snapshot(self.snapshot('running'))
+        self.n.schedule_snapshot(self.snapshot('succeeded',started=1000,finished=1232,model='27b',report='**All read.** Nothing new today.',cleanup='Existing model left running.'))
+        title,body=self.sent[-1][0]
+        self.assertEqual(title,'✅ Morning summary')
+        for text in ('Qwen 27B','3m 52s','All read. Nothing new today.','Existing model left running.'):self.assertIn(text,body)
+        self.assertNotIn('**',body)
+    def test_followup_named_and_error_readable(self):
+        self.n.schedule_snapshot(self.snapshot('succeeded'))
+        self.n.schedule_snapshot(self.snapshot('succeeded',latest_turn={'id':'reply2','state':'running','interactive':True}))
+        self.assertIn('Reply started',self.sent[-1][0][1])
+        self.n.schedule_snapshot(self.snapshot('succeeded',latest_turn={'id':'reply2','state':'failed','interactive':True,'message':'{"name":"APIError","data":{"message":"Model connection refused"}}'}))
+        self.assertIn('Model connection refused',self.sent[-1][0][1])
+    def test_deleted_task_name_fallback_and_unknown_duration(self):
+        self.n.schedule_snapshot({'tasks':[],'runs':[{'id':'orphan','task_id':'missing','state':'running','task':{'title':'Saved name','model':'27b'}}]})
+        self.assertIn('Saved name',self.sent[-1][0][0]);self.assertIn('Qwen 27B',self.sent[-1][0][1])
+        self.assertEqual(m.duration({}),'')
+    def test_approval_and_question_details(self):
+        self.n.schedule_snapshot(self.snapshot('succeeded'))
+        self.n.attention({'type':'permission.asked','properties':{'id':'p','sessionID':'ses1','permission':'deletion','patterns':['C:/Downloads/old-report.txt']}},{})
+        self.assertIn('Morning summary',self.sent[-1][0][0]);self.assertIn('Deletion approval needed',self.sent[-1][0][1]);self.assertIn('old-report.txt',self.sent[-1][0][1])
+        self.n.attention({'type':'question.asked','properties':{'id':'q','sessionID':'worker','questions':[{'question':'Which report format should I use?'}]}},{'child':True,'title':'27B: Research'})
+        self.assertIn('27B: Research',self.sent[-1][0][0]);self.assertIn('Which report format',self.sent[-1][0][1])
+    def test_control_labels_error_and_reboot_truth(self):
+        for i,action in enumerate(('start','stop','chat_start','chat_stop','reboot')):
+            self.n.status_snapshot({'job':{'id':str(i),'action':action,'model':'muse','state':'sent' if action=='reboot' else 'done','started':1000,'finished':1005}})
+        payload=str(self.sent)
+        self.assertNotIn('Open Controls for details',payload);self.assertNotIn('Desktop action',payload)
+        self.assertIn('Local model ready',payload)
+        self.assertIn('Desktop restart requested',payload);self.assertNotIn('restart complete',payload)
+        self.n.status_snapshot({'job':{'id':'failure','action':'start','model':'27b','state':'error','started':1000,'message':'Not enough memory'}})
+        self.assertIn('Qwen 27B failed',self.sent[-1][0][0]);self.assertIn('Not enough memory',self.sent[-1][0][1])
+    def test_no_stale_control_replay(self):
+        self.n.state['started_at']=100
+        self.n.status_snapshot({'job':{'id':'old','action':'reboot','state':'sent','started':999}})
+        self.assertEqual(self.sent,[])
+    def test_bounded_markdown_preview_and_redaction(self):
+        text=m.excerpt('**Done** [report](https://example.org/?token=abc)\n```secret code```\npassword=hunter2 Authorization: Bearer abc123 '+('x'*400))
+        self.assertLessEqual(len(text),240)
+        for private in ('hunter2','abc123','secret code','https://'):self.assertNotIn(private,text)
+        self.assertIn('Done report',text)
+    def test_failed_delivery_can_retry(self):
+        self.n.send=lambda *a,**k:False
+        self.n.emit('x','Title','Body');self.assertNotIn('x',self.n.state['seen'])
+
+if __name__=='__main__':unittest.main()

@@ -22,9 +22,10 @@ from phone_settings import SETTINGS
 
 CONTROL = os.path.dirname(os.path.abspath(__file__))
 OPENCODE = "http://127.0.0.1:4096"
-CLICK_URL = f"http://{SETTINGS['desktop']['name']}:4096"
+# Links have to work on the phone: these two are shared in the private network, the services' own ports are not.
+CLICK_URL = f"https://{SETTINGS['desktop']['host']}:8443"
 DSH_SESSIONS = Path(os.path.expanduser("~/.dsh/sessions"))
-DSH_CLICK = f"http://{SETTINGS['desktop']['address']}:3081"
+DSH_CLICK = f"https://{SETTINGS['desktop']['host']}:8445/"  # its start page: DSH has no address for a single session
 CHAT_REGISTRY = Path(os.path.expanduser("~/agent-channel/harness-data/conversations.json"))
 DSH_POLL = 3
 # Startup seeding is for recently raised actionable requests, not history replay.
@@ -374,7 +375,7 @@ def _dsh_process(path, entry, push):
         sid = entry.get("id") or data.get("id")
         state["slug"] = (sid or state.get("slug") or "")[-8:]
         state["sid"] = sid
-        state["click"] = f"{DSH_CLICK}/session/{sid}" if sid else DSH_CLICK
+        state["click"] = DSH_CLICK
         return
     if etype == "session/title":
         state["title"] = data.get("title")

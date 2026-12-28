@@ -5,6 +5,7 @@ layout (<cwd>/session-<uuid>/session.vN.jsonl.zstd), the flat legacy layout,
 and subagent directories that must be skipped.
 """
 
+import base64
 import importlib.util
 import json
 import tempfile
@@ -39,6 +40,21 @@ def write_session(base, subdir, entries):
         "".join(json.dumps(e) + "\n" for e in entries).encode("utf-8"))
     path.write_bytes(data)
     return path
+
+
+class LinkTests(unittest.TestCase):
+    """A notification is opened on the phone, so its link has to lead to an address that other devices can reach."""
+
+    def test_links_use_the_shared_secure_ports_not_the_services_own(self):
+        module = load_module()
+        self.assertRegex(module.CLICK_URL, r"^https://[^/:]+\.ts\.net:8443$")
+        self.assertRegex(module.DSH_CLICK, r"^https://[^/:]+\.ts\.net:8445/$")
+
+    def test_opencode_link_leads_to_the_session(self):
+        module = load_module()
+        link = module.session_link("ses_1", "C:\\work")
+        self.assertEqual(link, module.CLICK_URL + "/" + base64.urlsafe_b64encode(b"C:\\work").decode().rstrip("=") + "/session/ses_1")
+        self.assertEqual(module.session_link("ses_1", None), module.CLICK_URL)
 
 
 class DshTickTests(unittest.TestCase):
@@ -88,7 +104,7 @@ class DshTickTests(unittest.TestCase):
         title, message, click = self.pushes[0]
         self.assertEqual(title, "\u2705 Done")
         self.assertEqual(message, "Greeting \u00b7 1s")
-        self.assertEqual(click, f"http://100.64.0.1:3081/session/{SID}")
+        self.assertEqual(click, self.module.DSH_CLICK)
         # A repeat tick with an unchanged file must not re-push.
         self.tick()
         self.assertEqual(len(self.pushes), 1)
@@ -222,7 +238,7 @@ class DshTickTests(unittest.TestCase):
         self.assertEqual(title, "\u270b Needs approval")
         self.assertTrue(message.startswith("Greeting \u00b7 edit: escalate sandbox"))
         self.assertLessEqual(len(message), 160)  # reason preview is bounded for the card
-        self.assertEqual(click, f"http://100.64.0.1:3081/session/{SID}")
+        self.assertEqual(click, self.module.DSH_CLICK)
         self.tick()
         self.assertEqual(len(self.pushes), 1)  # deduped
 
@@ -277,7 +293,7 @@ class DshTickTests(unittest.TestCase):
         self.assertEqual(title, "\u270b Needs approval")
         self.assertTrue(message.startswith("Greeting \u00b7 delete the scratch file"))
         self.assertLessEqual(len(message), 160)  # reason preview is bounded for the card
-        self.assertEqual(click, f"http://100.64.0.1:3081/session/{SID}")
+        self.assertEqual(click, self.module.DSH_CLICK)
         self.tick()
         self.assertEqual(len(self.pushes), 1)  # deduped by callId
 

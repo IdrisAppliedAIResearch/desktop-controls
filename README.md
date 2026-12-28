@@ -95,9 +95,10 @@ npm run release -- back    # undoes the last release
 
 ## Security
 
-**Never expose this page to the internet. It has no login.** Everyone who reaches it can shut down both machines, start agents, and open any file on the PC that you can open.
+**Never expose this page to the internet. It has no login.** Everyone who reaches it can shut down both machines, start agents, and open any file on the PC that you can open. That includes every program on the PC, also an agent in a sandbox that may use the network.
 
 - The network is the lock. Keep every service on `127.0.0.1` and share it with `tailscale serve` only, never with `tailscale funnel`. If other people or devices are in your tailnet, limit access with Tailscale's rules.
+- **Against somebody who holds your unlocked phone,** put [owner-lock](https://github.com/IdrisAppliedAIResearch/owner-lock) in front. It asks for Face ID or a password, also for every Allow that an agent wants. This program knows of it: it keeps the lock running, and shares OpenCode only through it while it is on.
 - `dsh-phone-proxy.mjs` signs in to DSH on behalf of anyone who reaches it. So everyone in your tailnet can run commands as you, on the PC and on the laptop.
 - **On the laptop, DSH and OpenCode have administrator rights,** also while nobody is signed in (`app/laptop/phone-services.ps1`). Whoever reaches them can change everything there.
 - **Keep OpenCode's password.** Without it, everyone in your tailnet can run commands there too, and so can another website that is open on the same computer: OpenCode does not check which name it is called by (DNS rebinding).

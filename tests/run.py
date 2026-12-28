@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 wanted = sys.argv[1] if len(sys.argv) > 1 else ''
 files = sorted(path for path in HERE.iterdir() if path.name.startswith('test-') or path.name.endswith('.test.mjs'))
 env = {**os.environ, 'PHONE_SETTINGS': str(HERE.parent / 'app' / 'phone-settings.example.json'), 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONIOENCODING': 'utf-8'}
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')      # a failed test may show any character
 failed = []
 for path in files:
     if wanted not in path.name: continue

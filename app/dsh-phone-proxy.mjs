@@ -297,10 +297,13 @@ function forward(req, res, retried) {
 // WebSocket upgrade (the UI's /api/remote.mux stream). Each upgrade is its own
 // socket, so a raw bidirectional bridge with the cookie injected is correct.
 server.on("upgrade", (req, socket, head) => {
+  // From the start: the phone may cut the connection while the backend is still looked for, and that must not end this proxy.
+  socket.on("error", () => socket.destroy());
   if (!isOwnRequest(req, true)) { socket.destroy(); return; }
   (async () => {
     if (!(await probePort())) { recoverBackend(); socket.destroy(); return; }
     await ensureSession();
+    if (socket.destroyed) return;
     const headers = { ...req.headers, host: `${BHOST}:${BPORT}`, origin: `http://${BHOST}:${BPORT}`, cookie: sessionCookie };
     const raw = [
       `${req.method || "GET"} ${cleanUrl(req.url)} HTTP/1.1`,
@@ -316,7 +319,7 @@ server.on("upgrade", (req, socket, head) => {
       socket.pipe(upstream);
     });
     upstream.on("error", () => socket.destroy());
-    socket.on("error", () => upstream.destroy());
+    socket.on("close", () => upstream.destroy());
   })().catch(() => socket.destroy());
 });
 

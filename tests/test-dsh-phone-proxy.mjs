@@ -10,7 +10,8 @@ const backend = http.createServer((request, response) => {
   if (request.url.startsWith('/?token=')) { response.writeHead(303, { 'set-cookie': 'dsh-auth-x=1; Path=/', location: '/' }).end(); return; }
   assert.equal(request.headers.cookie, 'dsh-auth-x=1'); response.writeHead(200, { 'content-type': 'text/html' }).end('page');
 });
-backend.on('upgrade', (_request, socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); });
+const live = new Set();
+backend.on('upgrade', (_request, socket) => { live.add(socket); socket.on('error', () => undefined).on('end', () => socket.destroy()).on('close', () => live.delete(socket)).resume(); socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); });
 await new Promise(done => { backend.listen(back, '127.0.0.1', done); });
 const proxy = spawn(process.execPath, [path.join(folder, 'proxy.mjs'), front, '127.0.0.1', back, path.join(logs, 'proxy.log'), 'none.js', folder, '--trusted-host', 'pc.example.ts.net'], { stdio: 'ignore' });
 const ask = (headers, method = 'GET') => new Promise(done => { const call = http.request({ host: '127.0.0.1', port: front, path: '/api/x', method, headers }, answer => { answer.resume(); done([answer.statusCode, answer.headers['x-frame-options']]); }); call.on('error', error => done([error.code])); call.end(); });
@@ -27,4 +28,10 @@ try {
     ['another page of this computer sends', 403, ask({ ...own, Origin: 'https://pc.example.ts.net:8446', ...site('same-site', 'cors', 'empty') }, 'POST')], ['another site\'s live connection', 'refused', connect({ ...own, Origin: 'https://evil.example', ...site('cross-site', 'websocket', 'websocket') })],
   ];
   for (const [name, expected, result] of cases) { const [got, frames] = await result; assert.equal(got, expected, name); if (got === 200) assert.equal(frames, 'SAMEORIGIN', name); console.log('ok', name); }
+  // The phone may cut its live connection at any moment, for example in a tunnel.
+  const cut = wait => new Promise(done => { const socket = net.connect(front, '127.0.0.1', () => { socket.write(['GET /api/remote.mux HTTP/1.1', ...Object.entries({ Upgrade: 'websocket', Connection: 'Upgrade', ...page }).map(([name, value]) => `${name}: ${value}`), '', ''].join('\r\n')); setTimeout(() => { socket.resetAndDestroy(); done(); }, wait); }).on('error', () => done()); });
+  for (let i = 0; i < 60; i += 1) await cut(i % 6);
+  assert.equal((await ask(own))[0], 200, 'the proxy survives cut connections');
+  for (let i = 0; i < 50 && live.size > 0; i += 1) await new Promise(done => { setTimeout(done, 100); });
+  assert.equal(live.size, 0, 'and leaves none open behind it'); console.log('ok cut connections');
 } finally { proxy.kill(); backend.closeAllConnections(); backend.close(); await new Promise(done => { setTimeout(done, 200); }); fs.rmSync(folder, { recursive: true, force: true }); }

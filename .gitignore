@@ -6,6 +6,8 @@ __pycache__/
 phone-settings.json
 .ntfy-topic
 .opencode-server-password
+*.dpapi
+*.key
 state/
 logs/
 

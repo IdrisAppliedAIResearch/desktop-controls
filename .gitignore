@@ -1,0 +1,28 @@
+node_modules/
+__pycache__/
+.releases/
+
+# This PC's settings, secrets and records
+phone-settings.json
+.ntfy-topic
+.opencode-server-password
+state/
+logs/
+
+# DeepSeek's logo, for the laptop's DSH on the home screen. Not ours to publish
+app/laptop/dsh-home-icon.png
+
+# From npm, by scripts/vendor.mjs
+app/vendor/pdfjs/
+
+# The model launcher is another project; see the README
+app/serve-swap.ps1
+app/handoff-router.py
+
+# Names, hosts and addresses that must never be committed (scripts/check-private.mjs)
+.private-words
+
+# Scratch
+*.log
+.idea/
+.vscode/

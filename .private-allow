@@ -1,0 +1,6 @@
+# Exact matches that scripts/check-private.mjs lets pass.
+# Made-up Tailscale addresses in the example settings and the tests
+100.64.0.1
+100.64.0.2
+# The end of a cut-off path in a test
+C:\\Users\n

@@ -1,0 +1,19 @@
+{
+  "name": "desktop-controls",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Control a Windows PC and a laptop from your phone: local AI models, coding agents, scheduled tasks, files and power.",
+  "license": "AGPL-3.0-or-later",
+  "repository": "github:IdrisAppliedAIResearch/desktop-controls",
+  "type": "commonjs",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "postinstall": "node scripts/vendor.mjs",
+    "demo": "python demo/demo.py",
+    "test": "python tests/run.py",
+    "pictures": "node demo/pictures.mjs",
+    "release": "node scripts/release.mjs"
+  },
+  "dependencies": { "pdfjs-dist": "6.3.289" },
+  "devDependencies": { "linkedom": "^0.18.13" }
+}

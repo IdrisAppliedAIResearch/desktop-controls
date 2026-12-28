@@ -1,0 +1,31 @@
+{
+  "instance": "Example",
+  "time_zone": "UTC",
+  "desktop": {
+    "name": "your-pc",
+    "host": "your-pc.your-tailnet.ts.net",
+    "address": "100.64.0.1",
+    "ethernet": "192.0.2.10"
+  },
+  "laptop": {
+    "host": "your-laptop.your-tailnet.ts.net",
+    "address": "100.64.0.2",
+    "lan": "192.0.2.20",
+    "broadcast": "192.0.2.255",
+    "mac": "00-00-5E-00-53-01",
+    "user": "you",
+    "home": "C:\\Users\\you",
+    "ssh_key": "~/.ssh/id_ed25519"
+  },
+  "power_scheduler": "your-pi.your-tailnet.ts.net:4098",
+  "service_desk_tests": "",
+  "dsh": {
+    "plugin_scope": "@your-scope/",
+    "laptop_skills": []
+  },
+  "opencode_password": true,
+  "retired_models": ["qwen3.8-27b"],
+  "release": {
+    "folder": "C:\\Users\\you\\llm-control"
+  }
+}

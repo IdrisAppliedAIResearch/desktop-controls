@@ -1,0 +1,43 @@
+# DSH page for the laptop, opened from Desktop Controls. Applied with --patch by phone-services.ps1,
+# so the settings in ~\.dsh stay untouched. Only the laptop's own models: the desktop has its own page.
+- id: llm-pi-ai
+  config:
+    providers:
+      local:
+        displayName: Laptop Qwen4
+        api: openai-completions
+        baseURL: http://127.0.0.1:8080/v1
+        headers:
+          Authorization: "Bearer local"
+        models:
+          - id: qwen4-35b-a3b-ud-q4-k-xl
+            name: "Qwen4-35B-A3B UD-Q4_K_XL (Strata build 13077, 131K ctx, KV int8, vision)"
+            contextWindow: 131072
+            maxTokens: 32768
+            input: [text, image]
+      local-muse:
+        displayName: Laptop Muse Glimmer
+        api: openai-completions
+        baseURL: http://127.0.0.1:8081/v1
+        headers:
+          Authorization: "Bearer local"
+        models:
+          - id: muse-glimmer-1.5-30b-iq3-xxs
+            name: "Muse Glimmer 1.5 30B IQ3_XXS (llama.cpp b13735, 218K ctx, KV int8, vision)"
+            # Equals -c in the MuseStrata task (bin\install-laptop-tasks.ps1).
+            contextWindow: 218112
+            maxTokens: 32768
+            input: [text, image]
+- id: agent-default-model
+  config:
+    provider: !!js "process.env.PHONE_LAPTOP_MODEL === 'qwen4' ? 'local' : 'local-muse'"
+    model: !!js "process.env.PHONE_LAPTOP_MODEL === 'qwen4' ? 'qwen4-35b-a3b-ud-q4-k-xl' : 'muse-glimmer-1.5-30b-iq3-xxs'"
+# As on the desktop's page (its profiles\web\cordis.patch.yml): dark, and no session logs to DeepSeek.
+- id: ui-theme
+  name: "@deepseek-ai/dsh-client-ui-theme"
+  config:
+    preference: dark
+- id: session-log-deepseek
+  name: "@deepseek-ai/dsh-session-log-deepseek"
+  config:
+    enabled: false

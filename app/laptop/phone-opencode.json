@@ -1,0 +1,51 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "laptop-muse/muse-glimmer-1.5-30b-iq3-xxs",
+  "provider": {
+    "laptop-muse": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Laptop Muse Glimmer",
+      "options": {
+        "baseURL": "http://127.0.0.1:8081/v1",
+        "includeUsage": true
+      },
+      "models": {
+        "muse-glimmer-1.5-30b-iq3-xxs": {
+          "name": "Muse Glimmer 1.5 30B IQ3_XXS (llama.cpp b13735, 218K ctx, KV int8, vision)",
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 218112,
+            "input": 185344,
+            "output": 32768
+          }
+        }
+      }
+    },
+    "local-qwen4": {
+      "models": {
+        "qwen4-35b-a3b-ud-q4-k-xl": {
+          "name": "Qwen4-35B-A3B UD-Q4_K_XL (Strata build 13077, 131K ctx, KV int8, vision)",
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -293,7 +293,7 @@ class Tests(unittest.TestCase):
         data=b''.join(zstd.ZstdCompressor().compress((json.dumps(event)+'\n').encode()) for event in [head,*events])
         path='C:\\Users\\you\\'+store+'\\sessions\\ws\\'+session+'\\session.v4.jsonl.zstd'
         return {'path':path,'session':session,'mtime':mtime,'size':len(data),'data':base64.b64encode(data).decode()}
-    def laptop_answer(self,seq,seconds=0,model='muse-glimmer-1.5-30b-iq3-xxs',step=1,**tokens):
+    def laptop_answer(self,seq,seconds=0,model='glimmer-gsq-rco-iq3_xxs',step=1,**tokens):
         """A step as DSH records it: begins, first token after 2 s, last token 4 s later."""
         start=int((self.now+seconds)*1000)
         usage=dict(inputTokens=600,outputTokens=80,reasoningTokens=0,cacheReadTokens=400,cacheWriteTokens=0)|tokens
@@ -347,7 +347,7 @@ class Tests(unittest.TestCase):
     def test_laptop_opencode_answers_and_foreign_models(self):
         tokens=json.dumps({'input':100,'output':20,'reasoning':5,'cache':{'read':50,'write':0}});stamp=int(self.now*1000)
         answer=lambda ident,model,created=stamp:{'id':ident,'model':model,'time_created':created,'completed':created+3000,'tokens':tokens}
-        fake=self.laptop(answers=[answer('msg_a','qwen4-35b-a3b-ud-q4-k-xl'),answer('msg_b','muse-glimmer',stamp+1),answer('msg_c','big-pickle',stamp+2)])
+        fake=self.laptop(answers=[answer('msg_a','qwen4-35b-a3b-ud-q4_k_xl'),answer('msg_b','muse-glimmer',stamp+1),answer('msg_c','big-pickle',stamp+2)])
         value=self.metrics.chats(self.now)['ranges']['all']
         self.assertEqual(value['laptop']['requests'],2,'hosted models are not counted on the desktop either')
         self.assertEqual(value['models']['laptop/qwen4-35b-a3b']['accounted'],170);self.assertEqual(value['models']['laptop/muse-glimmer']['accounted'],170)

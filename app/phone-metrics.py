@@ -161,8 +161,8 @@ LEDGER_SCHEMA = '''CREATE TABLE IF NOT EXISTS ledger(message_id TEXT PRIMARY KEY
 LAPTOP_SCHEMA = (LEDGER_SCHEMA.replace('ledger(', 'laptop_ledger(', 1),
     'CREATE TABLE IF NOT EXISTS laptop_files(path TEXT PRIMARY KEY, mtime REAL NOT NULL, size INTEGER NOT NULL)',
     'CREATE TABLE IF NOT EXISTS laptop_latest(model TEXT PRIMARY KEY, time REAL NOT NULL, data TEXT NOT NULL)')
-LAPTOP_MODELS = {'muse-glimmer-1.5-30b-iq3-xxs': 'muse-glimmer', 'qwen4-35b-a3b-ud-q4-k-xl': 'qwen4-35b-a3b'}
-# The windows the laptop's model tasks are started with (bin\install-laptop-tasks.ps1 there).
+LAPTOP_MODELS = {'glimmer-gsq-rco-iq3_xxs': 'muse-glimmer', 'qwen4-35b-a3b-ud-q4_k_xl': 'qwen4-35b-a3b'}
+# The windows the laptop's Strata runtime profiles are started with.
 LAPTOP_CONTEXT = {'muse-glimmer': 218112, 'qwen4-35b-a3b': 131072}
 # Both devices. A response that is on both, because its session was copied, counts for the desktop only.
 ALL_DEVICES = """(SELECT model,ts,input,output,reasoning,cache_read,cache_write FROM ledger UNION ALL

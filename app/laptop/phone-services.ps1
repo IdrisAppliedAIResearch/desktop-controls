@@ -187,7 +187,7 @@ if ($Service -eq 'dsh') {
         (& $Tailscale status --json | Out-String | ConvertFrom-Json).Self.DNSName.TrimEnd('.')) $DshFolder
 } else {
     $env:OPENCODE_CONFIG = "$Root\phone-opencode.json"           # adds the laptop's models to the user's own settings
-    if ($model -eq 'qwen4') { $env:OPENCODE_CONFIG_CONTENT = '{"model":"local-qwen4/qwen4-35b-a3b-ud-q4-k-xl"}' }
+    if ($model -eq 'qwen4') { $env:OPENCODE_CONFIG_CONTENT = '{"model":"local-qwen4/qwen4-35b-a3b-ud-q4_k_xl"}' }
     $env:OPENCODE_ENABLE_EXA = '1'
     $env:PLAYWRIGHT_BROWSERS_PATH = 'C:\agent-tools\browsers'   # for its browser tools; it also starts with nobody signed in
     # It asks for the password that deploy-laptop.ps1 has put next to this script, and does not start without one.

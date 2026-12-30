@@ -26,6 +26,16 @@
             "context": 218112,
             "input": 185344,
             "output": 32768
+          },
+          "options": {
+            "max_tokens": 32768,
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 64,
+            "min_p": 0,
+            "presence_penalty": 0,
+            "frequency_penalty": 0,
+            "repetition_penalty": 1
           }
         }
       }
@@ -55,6 +65,16 @@
             "context": 262144,
             "input": 229376,
             "output": 32768
+          },
+          "options": {
+            "max_tokens": 32768,
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0,
+            "presence_penalty": 0,
+            "frequency_penalty": 0,
+            "repetition_penalty": 1
           }
         }
       }

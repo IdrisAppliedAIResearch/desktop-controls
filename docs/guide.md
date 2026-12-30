@@ -16,23 +16,40 @@ Stopping, restarting and shutting down ask first, and then force their way throu
 
 A script that sends an action can add `"quiet": true`. Then the phone hears only of a failure.
 
-The phone also hears when an agent waits for a permission. For the shared chat, a tap on that message opens the chat, where it can be answered.
+The phone also hears when an agent waits for a permission. For the shared chat, a tap on that message opens the chat, where it can be answered. There it also hears when an agent writes that it cannot go on without you.
 
 ## The laptop
 
 It stays an ordinary laptop. Nothing starts there at boot or on a timer. Everything goes over its own SSH server with the fixed commands in `phone-laptop.py`, and it works with nobody signed in.
 
-- **Needed there**, in the folder `bin` of the home folder: `full-speed.ps1`, `stay-awake.ps1` and `stop-node.mjs` from [dsh-idris](https://github.com/IdrisAppliedAIResearch/dsh-idris/tree/idris/fork/bridge/laptop), and a script of your own, `switch-local-model.ps1 muse|qwen4|off`, that loads the model or unloads it.
+- **Needed there**, in the folder `bin` of the home folder: `full-speed.ps1`, `stay-awake.ps1`, `stop-node.mjs` and `switch-local-model.ps1` from [dsh-idris](https://github.com/IdrisAppliedAIResearch/dsh-idris/tree/idris/fork/bridge/laptop). The last one loads a model or none. Replace `__LAPTOP_HOME__` in them with the laptop's home folder, and put your own models into the last one.
+- **Models** are behind [llama-swap](https://github.com/mostlygeek/llama-swap) there, one at a time (`winget install mostlygeek.llama-swap`). `laptop/llama-swap.yaml` starts ours; put yours in.
 - **OpenCode's password** comes with `deploy-laptop.ps1`. If the settings want one and it is missing there, OpenCode does not start.
 - **Waking** sends a wake-on-LAN packet until the laptop answers, for up to 90 seconds. On Wi-Fi this works from sleep only. After *Shut down* it has to be switched on by hand.
 - **Live values** come over one SSH connection that is open only while someone looks at them. Looking never wakes a sleeping laptop.
 - **DSH there** works in the folder `PycharmProjects`. Never point it at the home folder: DSH lowers the protection of the folder it works in.
 - **Logs and tasks there:** `llm-control\logs`, and the scheduled tasks `PhoneDsh`, `PhoneDshDesktop` (while somebody is signed in) and `PhoneOpenCode`. None has a trigger.
-- The size of a model's window is written in `laptop/phone-dsh.patch.yml`, `laptop/phone-opencode.json` and `LAPTOP_CONTEXT` in `phone-metrics.py`. Keep them equal to what the model is started with.
+- The size of a model's window is written in `laptop/phone-dsh.patch.yml`, `laptop/phone-opencode.json` and `LAPTOP_CONTEXT` in `phone-metrics.py`. Keep them equal to what the model is started with. Another model also goes into `laptop/llama-swap.yaml`, `laptop/phone-read.js`, `restart/laptop-service.ps1`, `LAPTOP_MODELS` in `phone-metrics.py` and the laptop's `switch-local-model.ps1`.
 
 After a change in `laptop/`, run `laptop\deploy-laptop.ps1`. After a change to DSH or OpenCode on the desktop, `python laptop\sync-laptop.py` says how the laptop's copy differs, and `apply` copies it over. Models, chats, sign-ins and `AGENTS.md` stay each machine's own.
 
+`on-laptop.ps1 fix.ps1` runs a script of this PC on the laptop and shows what it says, for repairs when the agent there cannot do them. What such a script starts ends with it.
+
 `laptop\share-exa-key.ps1` gives the laptop the desktop's key for [opencode-toolkit](https://github.com/IdrisAppliedAIResearch/opencode-toolkit)'s web search, if you use one. The laptop encrypts it for itself.
+
+## Restarting what an agent runs on
+
+An agent that stops its own model or harness cuts itself off, and nobody wakes it again. With the tool `restart_service` it leaves a note for itself and ends its turn. Then a program outside restarts the service, and the same session gets a message with the outcome and the note, and goes on. DSH has the tool with the [conversation-bridge](https://github.com/IdrisAppliedAIResearch/dsh-idris/tree/idris/packages/experimental/conversation-bridge), OpenCode with [opencode-toolkit](https://github.com/IdrisAppliedAIResearch/opencode-toolkit). Either works without the other, and both use the folder `restart` here:
+
+| File | What it does |
+| --- | --- |
+| `restart.mjs` | Stops and starts the service, writes down how it went, and for OpenCode tells the session. Needs nothing but Node.js |
+| `service.ps1` | The steps for this PC. It uses this page, exactly as its buttons do |
+| `laptop-service.ps1` | The steps for the laptop. `deploy-laptop.ps1` puts it there as `service.ps1` |
+
+- **It refuses** while a scheduled task runs or is about to, while another chat of OpenCode would be cut off, and to restart the PC while you are signed in and the screen is not locked, unless you have agreed.
+- **After a restart of the whole PC,** a task that runs once brings back DSH and the model that was loaded. After a restart of your own, nothing starts.
+- **Without this page,** write a `service.ps1` of your own. It gets a verb and a service (`dsh`, `opencode`, `model`, `computer`), says one line and ends with 0 if that went well. `check` says whether it may be restarted now, and its line is handed to `stop` and `start`. Only `computer` also needs `clear`.
 
 ## Metrics
 

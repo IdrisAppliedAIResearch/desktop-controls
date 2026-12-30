@@ -42,7 +42,7 @@ SINGLE = [
     *(f'llm-control/research/{name}' for name in ('core.mjs', 'browser-worker.mjs', 'guidance.txt', 'settings.json', 'package.json', 'package-lock.json')),
     *(f'llm-control/browser-tools/{name}' for name in ('engine-host.mjs', 'package.json', 'package-lock.json')), 'llm-control/browser-policy.json',
     *(f'{SETTINGS}/{name}' for name in ('package.json', 'package-lock.json', 'command/compact.md', 'post-task-cleanup.md', 'terminal-execution-rules.md', 'visual-qa.md',
-                                        'plugins/browser-tools.js', 'plugins/open-code-review.ts', 'plugins/removal-approvals.js', 'plugins/research-tools.js')),
+                                        'plugins/browser-tools.js', 'plugins/open-code-review.ts', 'plugins/removal-approvals.js', 'plugins/research-tools.js', 'plugins/restart-service.js')),
     'llm-control/plugins/compact-command.mjs',
 ]
 SKILLS = SETTINGS['dsh']['laptop_skills']                 # the others are about this desktop

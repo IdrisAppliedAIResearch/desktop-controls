@@ -40,13 +40,14 @@ phone ──Tailscale──▶ PC: phone-control.py on 127.0.0.1:4098
 | --- | --- |
 | `app` | What runs: the server and its modules (`phone-*.py`), the page (`phone-*.js`, `.html`, `.css`), the launchers (`serve-*.ps1`) |
 | `app/laptop` | The laptop's half |
+| `app/restart` | Restarts what an agent runs on, so that it [goes on afterwards](docs/guide.md#restarting-what-an-agent-runs-on) |
 | `tests` | Tests with stand-ins for everything real |
 | `demo` | The demo and the script for the pictures |
 | `docs/guide.md` | [What every tab does](docs/guide.md) |
 
 Two parts live elsewhere. The page works without them, but not the cards that need them:
 
-- **The model launcher.** The page calls `serve-swap.ps1 -Preload <model> -RegisterOwner` next to it and expects a gateway, `handoff-router.py`, on port 8000. It answers `/health`, `/running` and `/handoff/status`, and passes on `/v1/...`. The models themselves are named in `MODELS` in `phone-control.py`, `phone-schedules.py` and `phone-metrics.py`, and in `phone-control.html`.
+- **The model launcher.** The page calls `serve-swap.ps1 -Preload <model> -RegisterOwner` next to it and expects a gateway, `handoff-router.py`, on port 8000. It answers `/health`, `/running` and `/handoff/status`, and passes on `/v1/...`. The models themselves are named in `app/restart/service.ps1`, and in `MODELS` in `phone-control.py`, `phone-schedules.py` and `phone-metrics.py`, and in `phone-control.html`.
 - **Scheduled start** asks a small always-on computer that wakes the PC (`power_scheduler` in the settings).
 
 ## Set it up

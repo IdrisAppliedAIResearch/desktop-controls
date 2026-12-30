@@ -1,0 +1,29 @@
+# The laptop's models behind one address, http://127.0.0.1:8000/v1, as on the desktop: the "model" of a request
+# decides which one is loaded, and the other one makes room. Source: llm-control\laptop on the desktop, copied to
+# llm-control on the laptop by deploy-laptop.ps1.
+#
+# bin\switch-local-model.ps1 starts and stops this (serve-swap.ps1). Nothing starts at boot, and no model with it.
+# What a model is started with (context, cache, sampling) is in its Strata profile: `strata profile show <name>`.
+# Change the two paths below to where Strata is on the laptop.
+# The fixed ports are for looking only: phone-read.js, phone-services.ps1 and the chat see there which model is up.
+healthCheckTimeout: 600
+logLevel: info
+# Streams "loading model" into the reasoning field, so the phone shows why the first answer after a swap is slow.
+sendLoadingState: true
+macros:
+  serve: >-
+    C:\Users\you\strata\strata-control-0.1.98\python\python.exe
+    C:\Users\you\strata\strata-control-0.1.98\strata.py serve --host 127.0.0.1
+models:
+  "glimmer-gsq-rco-iq3_xxs":
+    name: "Muse Glimmer 1.5 30B GSQ-RCO-IQ3_XXS (Strata, 218K ctx, vision)"
+    cmd: ${serve} --port 8081 --profile laptop-muse-strata
+    proxy: http://127.0.0.1:8081
+    aliases: ["muse-glimmer-1.5-30b-iq3-xxs"]                    # its name until 2026-12-29, for older chats
+    env: ["PYTHONUTF8=1", "PYTHONNOUSERSITE=1"]
+  "qwen4-35b-a3b-ud-q4_k_xl":
+    name: "Qwen4-35B-A3B UD-Q4_K_XL v3.5 (Strata, 262K ctx, vision)"
+    cmd: ${serve} --port 8080 --profile laptop-qwen4-strata
+    proxy: http://127.0.0.1:8080
+    aliases: ["qwen4-35b-a3b-ud-q4-k-xl"]
+    env: ["PYTHONUTF8=1", "PYTHONNOUSERSITE=1"]

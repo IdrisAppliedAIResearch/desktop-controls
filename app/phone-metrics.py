@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 import sqlite3
 import sys
+import zlib
 import threading
 import time
 from phone_settings import SETTINGS
@@ -161,9 +162,10 @@ LEDGER_SCHEMA = '''CREATE TABLE IF NOT EXISTS ledger(message_id TEXT PRIMARY KEY
 LAPTOP_SCHEMA = (LEDGER_SCHEMA.replace('ledger(', 'laptop_ledger(', 1),
     'CREATE TABLE IF NOT EXISTS laptop_files(path TEXT PRIMARY KEY, mtime REAL NOT NULL, size INTEGER NOT NULL)',
     'CREATE TABLE IF NOT EXISTS laptop_latest(model TEXT PRIMARY KEY, time REAL NOT NULL, data TEXT NOT NULL)')
-LAPTOP_MODELS = {'glimmer-gsq-rco-iq3_xxs': 'muse-glimmer', 'qwen4-35b-a3b-ud-q4_k_xl': 'qwen4-35b-a3b'}
-# The windows the laptop's Strata runtime profiles are started with.
-LAPTOP_CONTEXT = {'muse-glimmer': 218112, 'qwen4-35b-a3b': 131072}
+LAPTOP_MODELS = {'glimmer-gsq-rco-iq3_xxs': 'muse-glimmer', 'qwen4-35b-a3b-ud-q4_k_xl': 'qwen4-35b-a3b',   # the names in laptop\llama-swap.yaml
+    'muse-glimmer-1.5-30b-iq3-xxs': 'muse-glimmer', 'qwen4-35b-a3b-ud-q4-k-xl': 'qwen4-35b-a3b'}            # until 2026-12-29
+# The windows the laptop's models are started with (their Strata profiles there).
+LAPTOP_CONTEXT = {'muse-glimmer': 218112, 'qwen4-35b-a3b': 262144}
 # Both devices. A response that is on both, because its session was copied, counts for the desktop only.
 ALL_DEVICES = """(SELECT model,ts,input,output,reasoning,cache_read,cache_write FROM ledger UNION ALL
     SELECT 'laptop/'||model,ts,input,output,reasoning,cache_read,cache_write FROM laptop_ledger AS there WHERE NOT EXISTS
@@ -378,8 +380,14 @@ class Metrics:
             if self.laptop.cursor is not None: return
             reading = {}        # first pass after a start: only tell it where counting stopped
         ledger = sqlite3.connect(self.ledger, timeout=0.5)
+        names = zlib.crc32(' '.join(sorted(LAPTOP_MODELS)).encode())
         try:
             with ledger:
+                # Answers under a name that was missing above were passed over. With new names, everything is read once more.
+                if ledger.execute("SELECT last_created_ms FROM ledger_cursors WHERE source='laptop-models'").fetchone() != (names,):
+                    ledger.execute('DELETE FROM laptop_files')
+                    ledger.execute("DELETE FROM ledger_cursors WHERE source='laptop-opencode'")
+                    ledger.execute("INSERT OR REPLACE INTO ledger_cursors VALUES('laptop-models',?)", (names,))
                 for entry in reading.get('files', []):
                     self.save_laptop(ledger, *laptop_session(entry), reading['engine'])
                     ledger.execute('INSERT OR REPLACE INTO laptop_files VALUES(?,?,?)', (entry['path'], entry['mtime'], entry['size']))

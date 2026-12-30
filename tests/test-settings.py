@@ -139,9 +139,11 @@ class OpenCode(unittest.TestCase):
 
         def deployed(password):
             (self.folder / 'phone-settings.json').write_text(json.dumps({**EXAMPLE, 'opencode_password': password}), encoding='utf-8')
-            out = powershell("function scp.exe { $global:LASTEXITCODE = 0; $args | Where-Object { $_ -like '*password' } | ForEach-Object { 'copied ' + (Split-Path -Leaf $_) } }; "
-                             "function ssh.exe { $global:LASTEXITCODE = 0; 'ran ' + ($args[-1] -split ' phone-services.ps1 |phone-services.ps1 ')[-1] }; "
+            out = powershell("function scp.exe { $global:LASTEXITCODE = 0; $args | Where-Object { $_ -like '*password' } | ForEach-Object { 'copied ' + (Split-Path -Leaf $_) }; if ($args[-1] -match '/restart/(.+)$') { Write-Host \"$(Split-Path -Leaf $args[-2]) is restart/$($Matches[1])\" } }; "
+                             "function ssh.exe { $global:LASTEXITCODE = 0; if ($args[-1] -match 'EncodedCommand (\\S+)') { Write-Host ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1]))) } else { 'ran ' + ($args[-1] -split ' phone-services.ps1 |phone-services.ps1 ')[-1] } }; "
                              f"& '{self.folder / 'laptop/deploy-laptop.ps1'}'").splitlines()
+            restarts = ["[void](New-Item -ItemType Directory -Force 'C:\\Users\\you\\llm-control\\restart')", 'restart.mjs is restart/restart.mjs', 'laptop-service.ps1 is restart/service.ps1']      # the laptop's own steps, never the desktop's
+            self.assertEqual([line for line in out if line in restarts], restarts); out = [line for line in out if line not in restarts]
             tasks = powershell("function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) $LogonType }; function New-ScheduledTaskSettingsSet { [pscustomobject]@{ IdleSettings = [pscustomobject]@{ StopOnIdleEnd = 1 } } }; "
                                "function New-ScheduledTaskAction { param($Execute, $Argument) $Argument }; function Register-ScheduledTask { param($TaskName, $Action, $Principal) Write-Host ($TaskName + ', ' + $Principal + ': ' + ($Action -split 'ps1 ')[-1]) }; "
                                f"& '{self.folder / 'laptop/phone-services.ps1'}' {out[-1].removeprefix('ran ')}").splitlines()

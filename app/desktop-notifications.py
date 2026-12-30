@@ -83,7 +83,9 @@ class DesktopNotifications:
             self.save()
 
     def save(self):
-        self.state['seen'] = dict(sorted(self.state['seen'].items(),key=lambda x:x[1])[-1000:])
+        # Every start and stop of a model is a job. Counted together, they push the runs out, and those then ring again.
+        seen = sorted(self.state['seen'].items(),key=lambda x:x[1]); jobs = [item for item in seen if item[0].startswith('job:')]
+        self.state['seen'] = dict([item for item in seen if not item[0].startswith('job:')][-900:]+jobs[-100:])
         self.path.parent.mkdir(exist_ok=True,parents=True)
         temp = self.path.with_suffix('.tmp')
         temp.write_text(json.dumps(self.state),encoding='utf-8');temp.replace(self.path)
@@ -99,6 +101,8 @@ class DesktopNotifications:
             if first and state not in ACTIVE:
                 for suffix in ('started','finished'):self.state['seen'][ident+':'+suffix]=self.clock()
                 continue
+            ended=run.get('finished')
+            if state not in ACTIVE and isinstance(ended,(float,int)) and self.clock()-ended>86400:continue      # no news any more
             details=self.task_details.get(task) or run.get('task') or {}
             label=excerpt(details.get('title') or run.get('title') or 'Scheduled task',80)
             model=model_name(run.get('model') or details.get('model'))
@@ -181,6 +185,16 @@ class DesktopNotifications:
             self.emit('chat-approval:'+str(ask.get('id')),f'✋ {device} needs your permission',excerpt(chat.get('title') or 'Chat',60)+'\n'+detail,
                       priority=4,click=CHAT+'?'+urlencode({'chat':chat.get('id')}))
 
+    def chat_asks(self, chat, messages):
+        """An agent has written that it cannot go on without the person. Claude, in its own chat, rings by itself."""
+        if chat.get('with'):return
+        last=max((n for n,m in enumerate(messages) if m.get('sender')=='human'),default=-1)
+        for message in messages[last+1:]:
+            if not (message.get('metadata') or {}).get('needs_you'):continue
+            device='Laptop' if message.get('sender')=='laptop' else 'Desktop'
+            self.emit('chat-asks:'+str(message.get('id')),f'🙋 {device} needs you',excerpt(chat.get('title') or 'Chat',60)+'\n'+excerpt(message.get('text'),300),
+                      priority=4,click=CHAT+'?'+urlencode({'chat':chat.get('id')}))
+
     def chat_stopped(self, chat, turns):
         """Work in the shared chat that has ended halfway, with nobody going on with it. The other agent gets a moment to do that."""
         ended=[(stamp(turn.get('finished_at')),turn) for turn in turns if turn.get('finished_at')]
@@ -200,7 +214,7 @@ class DesktopNotifications:
             if chat.get('quiet'):continue
             if chat.get('needs_you'):
                 with urllib.request.urlopen(urllib.request.Request(CHAT_API+'?'+urlencode({'conversation':chat['id']}),headers=sign_in(4100)),timeout=5) as response:one=json.load(response)
-                self.chat_snapshot(chat,one.get('approvals',[]))
+                self.chat_snapshot(chat,one.get('approvals',[]));self.chat_asks(chat,one.get('messages',[]))
             elif not chat.get('working'):
                 with urllib.request.urlopen(urllib.request.Request(CHAT_API.replace('/state','/conversations/'+chat['id']+'/messages?limit=1'),headers=sign_in(4100)),timeout=5) as response:one=json.load(response)
                 self.chat_stopped(chat,one.get('turns',[]))

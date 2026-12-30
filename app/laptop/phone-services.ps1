@@ -6,6 +6,7 @@
 #   phone-services.ps1 stop   dsh|opencode
 #   phone-services.ps1 host   dsh|opencode     what the scheduled tasks run
 #   phone-services.ps1 model  muse|qwen4|off   bin\switch-local-model.ps1, with the laptop kept awake
+#                                              Both pages also need llama-swap, and start it without a model
 #   phone-services.ps1 sleep
 #   phone-services.ps1 install                 registers the tasks (elevated, once). -NoPassword: OpenCode then lets everyone in
 #
@@ -168,6 +169,14 @@ function Start-Lock([int]$door) {
     finally { $client.Dispose() }
 }
 New-Item -ItemType Directory -Force (Join-Path $Root 'logs') | Out-Null
+function Start-Swap {
+    # The models are behind llama-swap. It has to be there, also without a model, before somebody chooses one in this page.
+    $open = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | ForEach-Object { $_.Port }
+    if ($open -contains 8000) { return }
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', "$(Split-Path $Root)\bin\switch-local-model.ps1", 'address'
+}
+try { Start-Swap } catch { Write-Warning "llama-swap did not start: $_" }
 # A new chat uses the model that is loaded, Muse Glimmer when none is.
 $model = if (Test-Port 8080) { 'qwen4' } else { 'muse' }
 if ($Service -eq 'dsh') {

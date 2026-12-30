@@ -56,6 +56,11 @@ async function laptop(){
   status.laptop=structuredClone(plain);await poll();
   assert.equal(text('laptop-loaded-name'),'No model loaded');assert.equal(text('laptop-model-state'),'Stopped');assert.equal(elements['laptop-model-detail'].hidden,true);assert.equal(text('connection'),'Connected');
   for(const name of ['dsh','opencode'])assert.equal(text(`laptop-${name}-state`),'Stopped');
+  // Something that is not one of its models holds the memory. A little of it is always in use.
+  const vram=status.laptop.vram;status.laptop.vram={used_gb:10.9,total_gb:12};await poll();
+  assert.equal(text('laptop-loaded-name'),'No model loaded');assert.equal(text('laptop-model-detail'),'Another program is using 10.9 GB of the GPU memory.');assert.equal(elements['laptop-model-detail'].hidden,false);assert.equal(elements['laptop-start'].disabled,false);
+  status.laptop.running={model:'muse',state:'ready',busy:false};await poll();assert.equal(elements['laptop-model-detail'].hidden,true,'its own model is no other program');status.laptop.running=null;
+  status.laptop.vram={used_gb:1.4,total_gb:12};await poll();assert.equal(elements['laptop-model-detail'].hidden,true);status.laptop.vram=vram;await poll();
   assert.equal(text('laptop-work'),'Idle');assert.equal(text('laptop-ram'),'6.0 / 31.7 GB');assert.equal(elements['laptop-start'].disabled,false);
   // Start a model, follow it, and see it ready.
   await elements['laptop-start'].onclick();assert.deepEqual([laptopWrites.at(-1).action,laptopWrites.at(-1).model],['start','muse']);
@@ -84,7 +89,7 @@ async function laptop(){
   elements['laptop-dsh-stop'].onclick();assert.match(text('confirm-detail'),/^It is working on a chat\. That task ends and is not run again\./);await answer('cancel');status.laptop.dsh=status.laptop.agent_busy=false;await poll();
   // DSH without a model is worth a word.
   status.laptop.running=null;await elements['laptop-dsh-start'].onclick();status.laptop.dsh=true;status.laptop.job={...status.laptop.job,state:'done',message:'Laptop DSH ready.'};await poll();
-  assert.equal(text('laptop-notice-text'),'Laptop DSH ready. Start a model on the laptop before you chat.');
+  assert.equal(text('laptop-notice-text'),'Laptop DSH ready. Your first message loads the model you choose there.');
   elements['laptop-stop'].onclick();await answer('yes');assert.equal(laptopWrites.at(-1).confirmation,'STOP LAPTOP MODEL');status.laptop.job={...status.laptop.job,state:'error',message:'Deliberate failure'};await poll();assert.equal(text('laptop-notice-text'),'Deliberate failure');
   // Refused, lost, and started from somewhere else.
   laptopRefusal='Another laptop action is still running (start, 3 s in). Wait for it, or stop it.';await elements['laptop-start'].onclick();assert.equal(text('laptop-notice-text'),laptopRefusal);assert.equal(elements['laptop-start'].disabled,false);laptopRefusal=null;

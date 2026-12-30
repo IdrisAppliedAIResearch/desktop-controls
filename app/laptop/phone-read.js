@@ -23,9 +23,13 @@ async function get(url) {
   return response.json();
 }
 
-// One model at a time (switch-local-model.ps1). A server that listens but is not healthy is loading.
+// One model at a time, behind llama-swap (llama-swap.yaml). Each has its own port behind that, for looking only.
+const SWAP = input.swap ?? 'http://127.0.0.1:8000', MODELS = [['muse', 'muse-glimmer', 'glimmer-gsq-rco-iq3_xxs', 8081], ['qwen4', 'qwen4-35b-a3b', 'qwen4-35b-a3b-ud-q4_k_xl', 8080]];
+
 async function model() {
-  for (const [key, port] of [['muse', 8081], ['qwen4', 8080]]) {
+  const { running } = await get(SWAP + '/running').catch(() => ({ running: [] }));
+  for (const [key, , id, port] of MODELS) {
+    if (running.some(item => item.model === id && item.state === 'starting')) return { model: key, state: 'loading', busy: false };
     if (!await listening(port)) continue;
     try { await get(`http://127.0.0.1:${port}/health`); } catch { return { model: key, state: 'loading', busy: false }; }
     const slots = await get(`http://127.0.0.1:${port}/slots`).catch(() => []);
@@ -64,21 +68,14 @@ async function sample() {
     ram: { used_gb: gb(os.totalmem() - os.freemem()), total_gb: gb(os.totalmem()) } };
 }
 
-// The engine's own timing of its latest requests, from the end of the log that the model tasks
-// write (--log-file in bin\install-laptop-tasks.ps1). None until such a log exists.
-function engine() {
-  const found = [];
-  for (const [model, name] of [['muse-glimmer', 'muse'], ['qwen4-35b-a3b', 'qwen4']]) {
-    const file = path.join(home, 'llm-control', 'logs', `model-${name}.log`);
-    if (!fs.existsSync(file)) continue;
-    const log = fs.openSync(file), size = fs.fstatSync(log).size, tail = Buffer.alloc(Math.min(size, 2 ** 19));
-    try { fs.readSync(log, tail, 0, tail.length, size - tail.length); } finally { fs.closeSync(log); }
-    const timing = /prompt eval time =\s*([\d.]+) ms \/\s*(\d+) tokens[^\n]*\n[^\n]*?eval time =\s*([\d.]+) ms \/\s*(\d+) tokens/g;
-    for (const [, prompt_ms, prompt, output_ms, output] of tail.toString('utf8').matchAll(timing)) {
-      found.push({ model, prompt: +prompt, prompt_ms: +prompt_ms, output: +output, output_ms: +output_ms });
-    }
-  }
-  return found;
+// The engine's own timing of its latest requests, as llama-swap noted it. Gone when llama-swap ends.
+async function engine() {
+  const { data } = await get(SWAP + '/api/metrics/activity?limit=100').catch(() => ({ data: [] }));
+  return data.filter(({ tokens }) => tokens?.output_tokens > 0 && tokens.prompt_ms >= 0 && tokens.decode_ms > 0).reverse().flatMap(({ model: id, tokens }) => {
+    const known = MODELS.find(entry => entry[2] === id);
+    const prompt = tokens.input_tokens - Math.max(0, tokens.cache_tokens);
+    return known ? [{ model: known[1], prompt, prompt_ms: tokens.prompt_ms, output: tokens.output_tokens, output_ms: tokens.decode_ms }] : [];
+  });
 }
 
 // Session files and OpenCode answers that changed since the desktop last counted them.
@@ -112,7 +109,7 @@ async function usage() {
         AND json_extract(data,'$.time.completed') IS NOT NULL AND time_created >= ? ORDER BY time_created, id LIMIT 2000`).all(input.since);
     } finally { db.close(); }
   }
-  return { files, answers, engine: engine(), more: more || answers.length === 2000, gone: Object.keys(input.files).filter(file => !fs.existsSync(file)),
+  return { files, answers, engine: await engine(), more: more || answers.length === 2000, gone: Object.keys(input.files).filter(file => !fs.existsSync(file)),
     loaded: await listening(8081) || await listening(8080) };
 }
 

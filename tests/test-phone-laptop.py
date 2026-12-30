@@ -1,5 +1,5 @@
 """Backend tests for phone-laptop.py (mocked socket + SSH, never live-fire)."""
-import base64, contextlib, importlib.util, json, os, pathlib, re, sqlite3, subprocess, tempfile, threading, time, uuid
+import base64, contextlib, http.server, importlib.util, json, os, pathlib, re, sqlite3, subprocess, tempfile, threading, time, uuid
 from unittest import mock
 from under_test import APP
 
@@ -421,8 +421,8 @@ def test_reader_finds_what_changed():
     def session(store, name, content):
         folder = home / store / 'sessions' / '--ws--' / name; folder.mkdir(parents=True, exist_ok=True)
         (folder / 'session.v4.jsonl.zstd').write_bytes(content); return str(folder / 'session.v4.jsonl.zstd')
-    def usage(files={}, since=0):
-        script = m.reader(mode='usage', files=files, since=since)
+    def usage(files={}, since=0, swap='http://127.0.0.1:9'):
+        script = m.reader(mode='usage', files=files, since=since, swap=swap)
         result = subprocess.run(['node', '--no-warnings', '-'], input=script, capture_output=True, text=True, encoding='utf-8', env={**os.environ, 'USERPROFILE': str(home)})
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
@@ -440,14 +440,17 @@ def test_reader_finds_what_changed():
         for ident, stamp, role, end in (('a', 100, 'assistant', 150), ('b', 200, 'assistant', None), ('c', 300, 'user', None), ('d', 400, 'assistant', 450)):
             db.execute('INSERT INTO message VALUES(?,?,?)', (ident, stamp, json.dumps({'role': role, 'modelID': 'x', 'time': {'completed': end}, 'tokens': {'input': 5}})))
     assert [answer['id'] for answer in usage()['answers']] == ['a', 'd'] and [answer['id'] for answer in usage(since=101)['answers']] == ['d']
-    # The lines of llama-server's print_timing, with a start-up line and a request that is still being read.
-    log = home / 'llm-control/logs'; log.mkdir(parents=True)
-    (log / 'model-muse.log').write_text('main: server is listening\n'
-        'slot print_timing: id  0 | task 12 | prompt eval time =     912.40 ms /  1198 tokens (    0.76 ms per token,  1313.02 tokens per second)\n'
-        'slot print_timing: id  0 | task 12 |        eval time =    3710.55 ms /   128 tokens (   28.99 ms per token,    34.50 tokens per second)\n'
-        'slot print_timing: id  0 | task 12 |       total time =    4622.95 ms /  1326 tokens\n'
-        'slot print_timing: id  0 | task 90 | prompt eval time =      55.00 ms /    20 tokens (    2.75 ms per token,   363.64 tokens per second)\n')
-    assert usage()['engine'] == [{'model': 'muse-glimmer', 'prompt': 1198, 'prompt_ms': 912.4, 'output': 128, 'output_ms': 3710.55}]
+    # What llama-swap has noted, the newest first: another model, a request that failed, one that it could not time, and a good one.
+    def noted(model, **tokens): return {'model': model, 'tokens': {'cache_tokens': 138, 'input_tokens': 1336, 'output_tokens': 128, 'prompt_ms': 912, 'decode_ms': 3710, **tokens}}
+    class Swap(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_): pass
+        def do_GET(self):
+            assert self.path.startswith('/api/metrics/activity')
+            self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({'data': [noted('something-else'), noted('glimmer-gsq-rco-iq3_xxs', output_tokens=0),
+                noted('glimmer-gsq-rco-iq3_xxs', decode_ms=-1), noted('glimmer-gsq-rco-iq3_xxs')]}).encode())
+    server = http.server.HTTPServer(('127.0.0.1', 0), Swap); threading.Thread(target=server.serve_forever, daemon=True).start()
+    try: assert usage(swap=f'http://127.0.0.1:{server.server_port}')['engine'] == [{'model': 'muse-glimmer', 'prompt': 1198, 'prompt_ms': 912, 'output': 128, 'output_ms': 3710}]
+    finally: server.shutdown(); server.server_close()
     print('reader OK (made-up laptop)')
 
 

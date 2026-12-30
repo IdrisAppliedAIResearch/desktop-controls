@@ -146,7 +146,9 @@ function renderLaptop(){
   const ready=running?.state==='ready'&&running.model===document.querySelector('input[name=laptop-model]:checked').value;
   $('laptop-loaded-name').textContent=running?names[laptopModels[running.model]]:on?'No model loaded':checking?'Connecting to laptop':{asleep:'Laptop is asleep',off:'Laptop is off'}[laptop?.state]||'Laptop unavailable';
   $('laptop-model-state').textContent=!on?away:running?.state==='ready'?'Ready':running?.state||'Stopped';
-  $('laptop-model-detail').textContent=busy?'The laptop is working. Model controls unlock when it finishes.':laptop?.problem||'';
+  // None of the models is loaded, and yet the memory is taken: say so, because a start would not fit.
+  const taken=on&&!running&&!working&&laptop.vram?.used_gb>2?`Another program is using ${laptop.vram.used_gb.toFixed(1)} GB of the GPU memory.`:'';
+  $('laptop-model-detail').textContent=busy?'The laptop is working. Model controls unlock when it finishes.':laptop?.problem||taken;
   $('laptop-model-detail').hidden=!$('laptop-model-detail').textContent;
   $('laptop-start').textContent=ready?'Model ready':running?'Switch model':'Start model';
   $('laptop-start').disabled=!on||working||busy||ready;
@@ -197,7 +199,7 @@ async function followLaptopJob(){
   if(job.state==='running'){laptopNote(laptopWorkingText(job.action),false,true);return;}
   saveLaptopPending(null);
   const chat=job.state==='done'&&['dsh_start','chat_start'].includes(job.action)&&state.laptop.state==='online'&&!state.laptop.running;
-  laptopNote(job.message+(chat?' Start a model on the laptop before you chat.':''),job.state!=='done');
+  laptopNote(job.message+(chat?' Your first message loads the model you choose there.':''),job.state!=='done');
 }
 async function askLaptop(action,id,confirmation){
   const model=document.querySelector('input[name=laptop-model]:checked').value;

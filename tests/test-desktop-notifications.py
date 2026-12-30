@@ -23,6 +23,24 @@ class NotificationsTest(unittest.TestCase):
         self.assertEqual(len(self.sent),2)
         n=m.DesktopNotifications(self.path,lambda *a,**kw:self.sent.append((a,kw)))
         n.schedule_snapshot({'tasks':[],'runs':[{'id':'r2','task_id':'task1','state':'succeeded'}]});self.assertEqual(len(self.sent),2)
+    def test_an_agent_that_cannot_go_on_rings_once(self):
+        message=lambda ident,sender,needs=False:{'id':ident,'sender':sender,'text':'Please plug in the laptop.','metadata':{'needs_you':True} if needs else {}}
+        chat={'id':'c1','title':'Updates'};said=[message('1','desktop',True),message('2','human'),message('3','desktop'),message('4','laptop',True)]
+        for _ in range(2):self.n.chat_asks(chat,said)
+        self.assertEqual(len(self.sent),1);(title,body),options=self.sent[0]
+        self.assertIn('Laptop needs you',title);self.assertIn('plug in',body);self.assertIn('chat=c1',options['click'])
+        self.n.chat_asks({**chat,'with':'claude'},[message('9','claude',True)]);self.assertEqual(len(self.sent),1)
+    def test_old_runs_never_ring_again(self):
+        """Many jobs push old results out of the remembered list. They must not be told again because of that."""
+        self.n.schedule_snapshot({'tasks':[],'runs':[]});day=86400;self.now=100*day
+        run=lambda ident,end,state='succeeded':{'id':ident,'task_id':'task1','state':state,'started':end-60,'finished':end}
+        self.n.schedule_snapshot({'tasks':[],'runs':[run('today',self.now-3600),run('old',self.now-20*day),dict(run('list',self.now-20*day),latest_turn={'id':'old reply','state':'failed','finished':self.now-2*day})]})
+        self.assertEqual([body for (_,body),_ in self.sent if 'Completed' in body and '1m 00s' in body],[self.sent[0][0][1]]);self.assertEqual(len(self.sent),1)
+        # Hundreds of jobs on the control page do not make the notifier forget it, also after a restart.
+        for number in range(1200):self.now+=1;self.n.status_snapshot({'job':{'id':f'j{number}','state':'done','action':'start','started':self.now}})
+        n=m.DesktopNotifications(self.path,lambda *a,**kw:self.sent.append((a,kw)),lambda:self.now);self.sent.clear()
+        n.schedule_snapshot({'tasks':[],'runs':[run('today',100*day-3600)]});self.assertEqual(self.sent,[])
+        jobs=[key for key in n.state['seen'] if key.startswith('job:')];self.assertLessEqual(len(jobs),100);self.assertIn('job:j1199',jobs)
     def test_worker_and_parent_approval_dedupe(self):
         self.n.schedule_snapshot(self.snapshot('succeeded'))
         child={'type':'permission.asked','properties':{'id':'child-perm','sessionID':'child','permission':'deletion'}}

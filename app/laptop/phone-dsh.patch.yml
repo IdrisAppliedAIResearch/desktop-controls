@@ -1,5 +1,6 @@
 # DSH page for the laptop, opened from Desktop Controls. Applied with --patch by phone-services.ps1,
 # so the settings in ~\.dsh stay untouched. Only the laptop's own models: the desktop has its own page.
+# Both are behind the same address (llama-swap.yaml): choosing the other model in a chat loads it.
 - id: llm-pi-ai
   config:
     providers:
@@ -8,20 +9,20 @@
         api: openai-completions
         # A model that is started again takes 25 to 60 s to load. DSH's usual five attempts end after 15, and with them the agent's work.
         retryPolicy: { mode: normal, maxRetries: 22, backoff: { initialDelayMs: 1000, maxDelayMs: 10000, jitterRatio: 0.1 } }
-        baseURL: http://127.0.0.1:8080/v1
+        baseURL: http://127.0.0.1:8000/v1
         headers:
           Authorization: "Bearer local"
         models:
           - id: qwen4-35b-a3b-ud-q4_k_xl
-            name: "Qwen4-35B-A3B UD-Q4_K_XL (Strata, 131K ctx, vision)"
-            contextWindow: 131072
+            name: "Qwen4-35B-A3B UD-Q4_K_XL v3.5 (Strata, 262K ctx, vision)"
+            contextWindow: 262144
             maxTokens: 32768
             input: [text, image]
       local-muse:
         displayName: Laptop Muse Glimmer
         api: openai-completions
         retryPolicy: { mode: normal, maxRetries: 22, backoff: { initialDelayMs: 1000, maxDelayMs: 10000, jitterRatio: 0.1 } }
-        baseURL: http://127.0.0.1:8081/v1
+        baseURL: http://127.0.0.1:8000/v1
         headers:
           Authorization: "Bearer local"
         models:

@@ -355,6 +355,17 @@ class Tests(unittest.TestCase):
         # Only what the laptop's own model answered says something about the laptop's speed.
         self.assertEqual(set(self.metrics.laptop_requests()['by_model']),{'qwen4-35b-a3b'})
         self.assertEqual(self.metrics.laptop_requests()['latest']['total_seconds'],3)
+    def test_laptop_names_of_both_engines_count(self):
+        self.laptop(files=[self.laptop_file(self.laptop_answer(5,model='muse-glimmer-1.5-30b-iq3-xxs')+self.laptop_answer(9,60,step=2))])
+        self.assertEqual(self.metrics.chats(self.now)['ranges']['all']['models']['laptop/muse-glimmer']['requests'],2)
+    def test_laptop_answers_that_were_skipped_are_read_again_once(self):
+        file=self.laptop_file(self.laptop_answer(5));fake=self.laptop(files=[file]);self.metrics.chats(self.now)
+        with sqlite3.connect(self.metrics.ledger) as db:    # as the version before left it: read, its answer skipped, and no note of the names
+            db.execute('DELETE FROM laptop_ledger');db.execute("DELETE FROM ledger_cursors WHERE source='laptop-models'")
+        db.close();again=m.Metrics(self.root,self.chat,self.legacy,dsh=self.dsh);self.metrics=again
+        fake=self.laptop();again.chats(self.now);self.assertEqual(fake.cursor,{'files':{},'since':0},'everything is asked for again')
+        fake=self.laptop(files=[file]);self.assertEqual(again.chats(self.now)['ranges']['all']['laptop']['requests'],1)
+        fake=self.laptop();again.chats(self.now);self.assertEqual(set(fake.cursor['files']),{file['path']},'but only once')
     def test_laptop_timings_of_the_latest_request(self):
         self.laptop(files=[self.laptop_file(self.laptop_answer(5)+self.laptop_answer(9,60,step=2,inputTokens=1000,outputTokens=200))])
         row=self.metrics.collect()['laptop']['latest']

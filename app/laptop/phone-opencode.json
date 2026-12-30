@@ -6,7 +6,7 @@
       "npm": "@ai-sdk/openai-compatible",
       "name": "Laptop Muse Glimmer",
       "options": {
-        "baseURL": "http://127.0.0.1:8081/v1",
+        "baseURL": "http://127.0.0.1:8000/v1",
         "includeUsage": true
       },
       "models": {
@@ -31,9 +31,16 @@
       }
     },
     "local-qwen4": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Laptop Qwen4",
+      "options": {
+        "baseURL": "http://127.0.0.1:8000/v1",
+        "includeUsage": true
+      },
+      "blacklist": ["qwen4-35b-a3b-ud-q4-k-xl"],
       "models": {
         "qwen4-35b-a3b-ud-q4_k_xl": {
-          "name": "Qwen4-35B-A3B UD-Q4_K_XL (Strata, 131K ctx, vision)",
+          "name": "Qwen4-35B-A3B UD-Q4_K_XL v3.5 (Strata, 262K ctx, vision)",
           "attachment": true,
           "modalities": {
             "input": [
@@ -43,6 +50,11 @@
             "output": [
               "text"
             ]
+          },
+          "limit": {
+            "context": 262144,
+            "input": 229376,
+            "output": 32768
           }
         }
       }

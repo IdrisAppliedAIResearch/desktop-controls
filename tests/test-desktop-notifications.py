@@ -93,6 +93,14 @@ class NotificationsTest(unittest.TestCase):
         self.assertEqual((title,body),('⚠️ Laptop has stopped working','Updates\n503: Loading model. Open the chat to let it go on.'));self.assertTrue(options['click'].endswith('/group/?chat=c+1'))
         self.assertEqual(tell(turn('interrupted',1500,'desktop')),2);self.assertIn('Desktop has stopped',self.sent[-1][0][0])
         self.now=1500+7*3600;self.assertEqual(tell(turn('failed',1500,message='old')),2)
+    def test_waiting_in_the_browser_rings_once_and_leads_there(self):
+        self.now=5000;one={'session':'session-1','reason':'Please sign in to the shop','since':self.now*1000}
+        there=lambda *waits,device='desktop':{device:{'browser':list(waits)}};self.n.browser_waits(there(one));self.n.browser_waits(there(one));self.n.browser_waits(there());self.n.browser_waits({})
+        self.assertEqual(len(self.sent),1);(title,text),options=self.sent[0]
+        self.assertIn('Your turn',title);self.assertIn('Please sign in to the shop',text);self.assertTrue(options['click'].endswith('your-pc.your-tailnet.ts.net:8445/?browser=session-1'))
+        self.n.browser_waits(there({**one,'since':(self.now-4000)*1000}));self.assertEqual(len(self.sent),1)
+        self.n.browser_waits(there({**one,'session':'l-1'},device='laptop'));self.assertTrue(self.sent[-1][1]['click'].endswith('//your-laptop.your-tailnet.ts.net:8445/?browser=l-1'));self.n.browser_waits(there({**one,'session':'helper-1','parent':'session-1'}));self.assertTrue(self.sent[-1][1]['click'].endswith('?browser=helper-1&parent=session-1'))      # a helper's browser is found through the conversation that it belongs to
+
     def test_quiet_chats_stay_quiet(self):
         chats=[{'id':'test','needs_you':True,'quiet':True},{'id':'calm','needs_you':False,'working':['laptop']},{'id':'done','needs_you':False,'working':[]},{'id':'real','title':'Real','needs_you':True}];asked=[]
         class Answer(io.BytesIO):

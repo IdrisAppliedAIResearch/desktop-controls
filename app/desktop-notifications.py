@@ -14,6 +14,7 @@ BASE = 'http://127.0.0.1:4098'
 CLICK = f"http://{SETTINGS['desktop']['name']}:4098/"
 # The shared chat: its app as the phone reaches it, and its state.
 CHAT = f"https://{SETTINGS['desktop']['host']}:8446/group/"
+DSH, LAPTOP_DSH = (f"https://{SETTINGS[device]['host']}:8445/" for device in ('desktop', 'laptop'))
 CHAT_API = 'http://127.0.0.1:4100/api/state'
 ACTIVE = {'queued','starting','dispatching','running','needs_approval','finishing'}
 
@@ -195,6 +196,13 @@ class DesktopNotifications:
             self.emit('chat-asks:'+str(message.get('id')),f'🙋 {device} needs you',excerpt(chat.get('title') or 'Chat',60)+'\n'+excerpt(message.get('text'),300),
                       priority=4,click=CHAT+'?'+urlencode({'chat':chat.get('id')}))
 
+    def browser_waits(self, presence):
+        """An agent cannot get any further in its browser, and nobody is looking at it."""
+        for home,one in [(home,one) for home,device in ((DSH,'desktop'),(LAPTOP_DSH,'laptop')) for one in (presence.get(device) or {}).get('browser') or []]:
+            if self.clock()-one.get('since',0)/1000>1800:continue
+            self.emit(f"browser:{one.get('session')}:{one.get('since')}",'🙋 Your turn in the browser',excerpt(one.get('reason'),200)+'\nThe agent goes on when you are done.',
+                      priority=4,click=home+'?'+urlencode({'browser':one.get('session'),**({'parent':one['parent']} if one.get('parent') else {})}))
+
     def chat_stopped(self, chat, turns):
         """Work in the shared chat that has ended halfway, with nobody going on with it. The other agent gets a moment to do that."""
         ended=[(stamp(turn.get('finished_at')),turn) for turn in turns if turn.get('finished_at')]
@@ -209,6 +217,7 @@ class DesktopNotifications:
 
     def chats(self):
         with urllib.request.urlopen(urllib.request.Request(CHAT_API,headers=sign_in(4100)),timeout=5) as response:state=json.load(response)
+        self.browser_waits(state.get('presence') or {})
         for chat in state.get('conversations',[]):
             # Chats of tests and scripts are quiet.
             if chat.get('quiet'):continue

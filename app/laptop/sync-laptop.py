@@ -54,6 +54,8 @@ LEFT_OUT = {
 }
 # The laptop's end of the shared chat, installed by agent-channel\deploy_bridge.py.
 CHAT = '@deepseek-ai/dsh-conversation-bridge'
+# Packages of our own come from the harness's source here. The laptop has no source and keeps them in the home folder.
+OWN = (f'{HOME.as_posix()}/deepseek-harness/tmp/', THERE['home'].replace('\\', '/') + '/')
 # The same browser tools, with a browser that also starts while nobody is signed in to the laptop.
 BROWSER = 'file:///C:/agent-tools/plugin/browser.mjs'
 
@@ -123,7 +125,8 @@ def wanted():
         + yaml.dump(entries, Dumper=Dumper, sort_keys=False, allow_unicode=True, width=1000)).encode()
     profile = json.loads((HOME / PROFILE / 'package.json').read_text(encoding='utf-8'))
     chat = {CHAT: 'file:' + THERE['home'].replace('\\', '/') + '/bridge-install'} if CHAT in profile['dependencies'] else {}
-    profile['dependencies'] = {**{name: at for name, at in profile['dependencies'].items() if name in plugins(entries)}, **chat}
+    loaded = {item['name'] for entry in entries for item in entry.get('insert', [])} - {CHAT}
+    profile['dependencies'] = {**{name: at.replace(*OWN) for name, at in profile['dependencies'].items() if name in loaded}, **chat}
     files[f'{PROFILE}/package.json'] = (json.dumps(profile, indent=2) + '\n').encode()
     return files
 
